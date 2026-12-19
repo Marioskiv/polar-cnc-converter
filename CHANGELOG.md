@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.27.0 — Face default for FreeCAD 26.3, Wrap park keeps Z, FreeCAD tests on GitHub
+
+### Fixed
+- **Face (FreeCAD 26.3) got no polar default and a wrong warning.** FreeCAD 26.3's Face offers *Spiral Circular*
+  and *Spiral Rectangular*, no longer *Spiral*: the polar default "Spiral" could not be set (the error Marios saw:
+  *'Spiral' is not part of the enumeration … MillFacingClearingPattern*), a new Face stayed ZigZag, and its warning
+  said "This FreeCAD has no ring-shaped pattern". The default and the advice now take the first spiral this
+  FreeCAD offers: Spiral Circular (rings round the centre: the chuck turns while X steps), then Spiral, then
+  Spiral Rectangular. Found by the new FreeCAD tests on GitHub.
+
+### Changed
+- **Wrap: the tool change park moves only X** (out to X max, away from the bar); Z stays where it is, because a
+  tailstock may hold the end of the part. New Job setting *Polar Wrap Park Z* (Machining type: "Wrap: Z to the
+  park too", off by default) adds `G53 G0 Z0` after X as before. Face (polar) is unchanged: Z to the park first
+  (`G53 G0 Z0`), then X to the chuck centre (`G53 G0 X0`).
+
+### Tests
+- The FreeCAD tests (`tests/freecad/run.sh`) now also run on GitHub (`.github/workflows/freecad.yml`, FreeCAD
+  26.3 AppImage, virtual screen). `wrap_relief_test.py`: the Wrap park with and without Z.
+- The programs of 2.26.1 (web Wrap, addon polar and Polar Wrap) pass the NanoEls H4 checks (interpreter, motion
+  simulation, corners, self-test, same positions as LinuxCNC): `Marioskiv/nanoels-cnc`, `h4/test/cam`.
+
 ## 2.26.1 — G-code written without spaces
 
 ### Fixed

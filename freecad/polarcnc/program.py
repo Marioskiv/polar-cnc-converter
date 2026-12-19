@@ -199,17 +199,20 @@ def _code(line):
     return line.split("(")[0].split(";")[0].upper()
 
 
-def tool_change_park(polar, opts):
+def tool_change_park(polar, opts, wrap_park_z=False):
     """Before every tool change (M6) the cutter goes where it can be changed by hand; C stays.
     Face layout: Z to machine Z0 first (where Home All parks it, at the tailstock end, away from
-    the part), then X to machine X0 (the chuck centre). Wrap layout: X out to X max first (away
-    from the bar), then Z to machine Z0. G53 goes to the machine position whatever the tool length
+    the part), then X to machine X0 (the chuck centre). Wrap layout: X out to X max (away from the
+    bar); Z to machine Z0 after it only with wrap_park_z (a tailstock may hold the part's end). G53 goes to the machine position whatever the tool length
     offset. After M6 the converter's next move gives every axis again."""
     import re
     if opts.get("layout") == "wrap":
         x_out = (-1 if opts.get("invertX") else 1) * float(opts["xMax"])
-        park = ["( tool change: X out, then Z to the park position; C stays )",
-                "G0 X%.4f" % x_out, "G53 G0 Z0"]
+        if wrap_park_z:
+            park = ["( tool change: X out, then Z to the park position; C stays )",
+                    "G0 X%.4f" % x_out, "G53 G0 Z0"]
+        else:
+            park = ["( tool change: X out; Z stays (tailstock), C stays )", "G0 X%.4f" % x_out]
     else:
         park = ["( tool change: Z to the park position, then X to the centre; C stays )",
                 "G53 G0 Z0", "G53 G0 X0"]

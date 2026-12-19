@@ -315,6 +315,16 @@
     "d": "Μόνο για Wrap: τσέκαρέ το όταν τα μήκη των κοπτικών είναι στη στήλη X του πίνακα εργαλείων του LinuxCNC (το router είναι πλάγια). Μέχρι τότε πρόγραμμα με G43 δεν γράφεται."
    }
   },
+  "Settings:WrapParkZ": {
+   "en": {
+    "t": "Wrap: Z to the park too",
+    "d": "Wrap only. At every tool change X first goes out to X max, away from the bar. Ticked: then Z goes to its park (where Home All leaves it, G53 Z0). Not ticked (default): Z stays where it is, because a tailstock may be holding the end of the part."
+   },
+   "el": {
+    "t": "Wrap: και ο Z στη στάθμευση",
+    "d": "Μόνο για Wrap. Σε κάθε αλλαγή εργαλείου ο X βγαίνει πρώτα στο X Max, μακριά από τη μπάρα. Τσεκαρισμένο: μετά ο Z πηγαίνει στη στάθμευσή του (εκεί που τον αφήνει το Home All, G53 Z0). Χωρίς τσεκ (προεπιλογή): ο Z μένει εκεί που είναι, γιατί μπορεί η κουκουβάγια να κρατά την άκρη του κομματιού."
+   }
+  },
   "Chuck:Type": {
    "en": {
     "t": "Type",

@@ -44,9 +44,13 @@ PROPERTIES = (
      "router lies sideways, so its length runs along X). Until then a program with G43 is refused."),
     ("PolarToolChangePark", "App::PropertyBool",
      "Before every tool change (M6) the cutter goes where it can be changed by hand: face: G53 G0 Z0 "
-     "then G53 G0 X0; Wrap: X out to X max, then G53 G0 Z0. C stays. Only for a machine whose "
+     "then G53 G0 X0 (the chuck centre); Wrap: X out to X max, and Z to G53 Z0 only with Polar Wrap Park Z. "
+     "C stays. Only for a machine whose "
      "machine Z0 (where Home All leaves Z) is the park position AWAY from the part, as on the "
      "author's lathe conversion. Untick if machine Z0 is at the chuck end."),
+    ("PolarWrapParkZ", "App::PropertyBool",
+     "Wrap only: at a tool change, after X has gone out to X max, Z goes to its park too (G53 G0 Z0). "
+     "Off (default): Z stays, as a tailstock may hold the end of the part."),
     ("PolarProfile", "App::PropertyFile",
      "Optional machine profile (.polar-profile.json, saved from the web page): rotary letter, "
      "directions, X as diameter, chord tolerance, centre mode."),

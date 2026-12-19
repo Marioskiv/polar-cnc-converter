@@ -5,7 +5,7 @@
 # the way Post Process will write it (converts to X C Z, clears the chuck) and what does not suit
 # polar is warned about. Lines and zigzags cross the face again and again, and at the centre the
 # chuck would have to turn without limit to keep the feed (it cannot, so the cut crawls there), so
-# ring-shaped patterns (Offset, Spiral) are the defaults. See freecad/README.md.
+# ring-shaped patterns (Offset, Spiral Circular) are the defaults. See freecad/README.md.
 #
 # Copyright (c) 2026 Marioskiv
 # https://github.com/Marioskiv/polar-cnc-converter
@@ -74,12 +74,14 @@ WARN_OPS = {
         "πρόωση, τρύπες μακριά από το κέντρο."),
     "Path.Op.MillFacing": (
         "Face covers the bounding rectangle of the stock, not the stock itself: on round stock "
-        "much of it cuts air (about 40 % of the cleared area, measured). Pattern Spiral suits polar "
-        "best (rectangular loops inward); ZigZag, Bidirectional and Directional cross the face in "
+        "much of it cuts air (about 40 % of the cleared area, measured). Pattern Spiral Circular "
+        "suits polar best (rings round the centre: the chuck turns, X steps), then Spiral "
+        "Rectangular; ZigZag, Bidirectional and Directional cross the face in "
         "lines. A Pocket (pattern Offset) on the top face follows the real stock.",
         "Το Face καλύπτει το ορθογώνιο γύρω από το υλικό, όχι το ίδιο το υλικό: σε στρογγυλό υλικό "
-        "μεγάλο μέρος κόβει αέρα (περίπου 40 % της επιφάνειας, μετρημένο). Το μοτίβο Spiral "
-        "ταιριάζει καλύτερα στο πολικό (ορθογώνιοι κύκλοι προς τα μέσα)· τα ZigZag, Bidirectional "
+        "μεγάλο μέρος κόβει αέρα (περίπου 40 % της επιφάνειας, μετρημένο). Το μοτίβο Spiral Circular "
+        "ταιριάζει καλύτερα στο πολικό (κύκλοι γύρω από το κέντρο: γυρίζει το τσοκ, ο X βηματίζει), "
+        "μετά το Spiral Rectangular· τα ZigZag, Bidirectional "
         "και Directional διασχίζουν τη φάτσα σε γραμμές. Ένα Pocket (μοτίβο Offset) στην πάνω "
         "επιφάνεια ακολουθεί το πραγματικό υλικό."),
     "Path.Op.MillFace": (
@@ -115,12 +117,14 @@ WARN_DRESSUPS = {
         "Το Z correction θέλει δεδομένα μέτρησης· η μέτρηση δεν μετατρέπεται σε πολικό."),
 }
 
+SPIRALS = ("Spiral Circular", "Spiral", "Spiral Rectangular")
 # patterns that cross the face line by line -> the ring-shaped ones to use instead (in order of
 # preference: the first that this FreeCAD offers for the operation is named)
 BAD_PATTERNS = {
-    "ClearingPattern": {"ZigZag": ("Offset", "Spiral"), "Line": ("Offset", "Spiral"),
-                        "Grid": ("Offset", "Spiral"), "ZigZagOffset": ("Offset", "Spiral"),
-                        "Bidirectional": ("Spiral", "Offset"), "Directional": ("Spiral", "Offset")},
+    # FreeCAD 26.3's Face offers Spiral Circular and Spiral Rectangular (earlier builds: Spiral)
+    "ClearingPattern": {k: v + SPIRALS if v else SPIRALS + ("Offset",) for k, v in (
+        ("ZigZag", ("Offset",)), ("Line", ("Offset",)), ("Grid", ("Offset",)), ("ZigZagOffset", ("Offset",)),
+        ("Bidirectional", ()), ("Directional", ()))},
     "CutPattern": {"ZigZag": ("Circular", "Offset"), "Line": ("Circular", "Offset"),
                    "ZigZagOffset": ("Circular", "Offset")},
 }
@@ -135,9 +139,10 @@ PATTERN_NONE = (" This FreeCAD has no ring-shaped pattern for it.",
 
 # SetupSheet operation defaults of a polar Job (only operations CAM has registered are used)
 DEFAULTS = {
-    "Pocket Shape": {"ClearingPattern": "Offset"},
-    "Pocket3D": {"ClearingPattern": "Offset"},
-    "MillFacing": {"ClearingPattern": "Spiral"},
+    "Pocket Shape": {"ClearingPattern": ("Offset",)},
+    "Pocket3D": {"ClearingPattern": ("Offset",)},
+    # the first this FreeCAD offers (26.3: Spiral Circular; 'Spiral' alone was refused there)
+    "MillFacing": {"ClearingPattern": SPIRALS},
 }
 
 
@@ -228,7 +233,7 @@ def uninstall_blocking():
 # ---- defaults ------------------------------------------------------------------------------
 def _refresh_choices(sheet, registered, op, prop):
     """The Job's operation defaults keep a choice list from when the entry was first made (an
-    older FreeCAD, or a Job template): e.g. MillFacingClearingPattern without "Spiral", though
+    older FreeCAD, or a Job template): e.g. MillFacingClearingPattern without "Spiral Circular", though
     the Face operation itself offers it. Bring the list up to what the operation offers now."""
     import Path.Base.SetupSheet as SetupSheet
     name = SetupSheet.OpPropertyName(op, prop)
@@ -250,9 +255,13 @@ def apply_defaults(job):
     attrs = {op: props for op, props in DEFAULTS.items() if op in registered}
     done = []
     for op, props in attrs.items():     # one by one: one that cannot be set skips only itself
-        for prop, value in props.items():
+        for prop, choices in props.items():
             try:
                 _refresh_choices(job.SetupSheet, registered, op, prop)
+                offered = list(registered[op].prototype(op).getProperty(prop).getEnumValues() or [])
+                value = next((c for c in choices if c in offered), None) if offered else choices[0]
+                if value is None:
+                    continue
                 job.SetupSheet.Proxy.setFromTemplate({op: {prop: value}})
                 done.append(op)
             except Exception as e:

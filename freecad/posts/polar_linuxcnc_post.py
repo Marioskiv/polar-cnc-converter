@@ -117,7 +117,7 @@ def _polar_program(job, objectslist, argstring, quiet=False):
     _machine_check(polar, job, ops, opts, wrap, held)
     # after the checks: the park before each tool change (machine coordinates), the spindle off
     if getattr(job, "PolarToolChangePark", True):
-        polar = program.tool_change_park(polar, opts)
+        polar = program.tool_change_park(polar, opts, bool(getattr(job, "PolarWrapParkZ", False)))
     return program.spindle_off_at_end(polar)
 
 

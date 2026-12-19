@@ -74,6 +74,9 @@ class SettingsDialog(QtGui.QDialog):
         self.in_x = QtGui.QCheckBox()
         self.in_x.setChecked(bool(getattr(job, "PolarWrapToolLengthInX", False)))
         help.add_row(form, "Settings:ToolLengthInX", "Tool lengths in X", self.in_x)
+        self.park_z = QtGui.QCheckBox()
+        self.park_z.setChecked(bool(getattr(job, "PolarWrapParkZ", False)))
+        help.add_row(form, "Settings:WrapParkZ", "Wrap: Z to the park too", self.park_z)
         self.what = QtGui.QLabel()
         self.what.setObjectName("what")
         self.what.setWordWrap(True)
@@ -107,6 +110,7 @@ class SettingsDialog(QtGui.QDialog):
         self.wrap_xmax.setEnabled(wrap)
         self.diameter.setEnabled(wrap)
         self.in_x.setEnabled(wrap)
+        self.park_z.setEnabled(wrap)
         self.what.setText(text("what_" + kind))
         self.problem.setText("")
 
@@ -135,6 +139,7 @@ class SettingsDialog(QtGui.QDialog):
         job.PolarWrapXMax = self.wrap_xmax.value()
         job.PolarWrapDiameter = self.diameter.value()
         job.PolarWrapToolLengthInX = self.in_x.isChecked()
+        job.PolarWrapParkZ = self.park_z.isChecked()
         self.kind = kind
         super().accept()
 
