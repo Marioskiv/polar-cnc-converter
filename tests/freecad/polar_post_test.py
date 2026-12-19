@@ -61,7 +61,8 @@ def op_policy(doc, job):
     ofacing = MillFacing.Create("MillFacing", parentJob=other)
     doc.recompute()
     pump(200)
-    check(face.ClearingPattern == "Spiral", "polar Job: new Facing is Spiral (%s)" % face.ClearingPattern)
+    check(face.ClearingPattern == next(p for p in policy.SPIRALS if p in face.getEnumerationsOfProperty("ClearingPattern")),
+          "polar Job: new Facing is the first spiral FreeCAD offers (%s)" % face.ClearingPattern)
     check(pocket.ClearingPattern == "Offset", "polar Job: new Pocket is Offset (%s)" % pocket.ClearingPattern)
     check(ofacing.ClearingPattern == "ZigZag", "ordinary Job keeps FreeCAD's default (%s)"
           % ofacing.ClearingPattern)
@@ -84,8 +85,8 @@ def op_policy(doc, job):
         ss.addProperty("App::PropertyEnumeration", "MillFacingClearingPattern", "Op MillFacing")
     ss.MillFacingClearingPattern = ["ZigZag", "Bidirectional", "Directional"]
     ops = policy.apply_defaults(other)
-    check(ss.MillFacingClearingPattern == "Spiral" and "MillFacing" in ops,
-          "older choice list in the Job's defaults: brought up to date, Face default Spiral (%s, %s)"
+    check(ss.MillFacingClearingPattern in policy.SPIRALS and "MillFacing" in ops,
+          "older choice list in the Job's defaults: brought up to date, Face default a spiral (%s, %s)"
           % (ss.MillFacingClearingPattern, ops))
     # XYZ and XZC never mixed up: a polar Job with an ordinary post is warned about
     plain = next((p for p in ("linuxcnc", "linuxcnc_legacy") if p in job.getEnumerationsOfProperty("PostProcessor")), None)

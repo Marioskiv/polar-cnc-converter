@@ -15,6 +15,12 @@
   for both.
 
 ### Fixed
+- **Face (FreeCAD 26.3) got no polar default and a wrong warning.** FreeCAD 26.3's Face offers *Spiral Circular*
+  and *Spiral Rectangular*, no longer *Spiral*: the polar default "Spiral" could not be set (the error Marios saw:
+  *'Spiral' is not part of the enumeration … MillFacingClearingPattern*), a new Face stayed ZigZag, and its warning
+  said "This FreeCAD has no ring-shaped pattern". The default and the advice now take the first spiral this
+  FreeCAD offers: Spiral Circular (rings round the centre: the chuck turns while X steps), then Spiral, then
+  Spiral Rectangular. Found by the new FreeCAD tests on GitHub.
 - Before: the tool change park `G53 G0 Z0` / `G53 G0 X0` sent to an H4 without homing switches would move the
   cutter to wherever its steps were counted from.
 
