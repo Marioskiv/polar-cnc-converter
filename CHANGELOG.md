@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.27.0 — FreeCAD addon: programs for a NanoEls H4
+
+### Added
+- **Controller: LinuxCNC or NanoEls H4** (Machining type dialog, Job → Polar CNC → *Polar Controller*). The H4
+  (NanoEls H4 with its CNC mode) has no Home All switches, so its machine coordinates are wherever its steps were
+  counted from, and no tool table (`G43 H` is only noted). For the H4 the post:
+  - writes **no `G53`**: the park before every tool change stays in work coordinates: face, Z up to the highest
+    Z of the program (its safe height); Wrap, X out to X max;
+  - writes **no `G43`** (FreeCAD's `--no-tlo`), and a Wrap Job needs no *Tool Length In X* tick;
+  - notes at the top: touch off every new tool at its `M6` (Z on the face, X — the radius — on a measured
+    diameter in Wrap), and the H4 setting *Pause the program when the spindle stops* off (C turns the chuck).
+  LinuxCNC (the default, also for older Jobs) writes exactly what it wrote before; the cutting moves are the same
+  for both.
+
+### Fixed
+- Before: the tool change park `G53 G0 Z0` / `G53 G0 X0` sent to an H4 without homing switches would move the
+  cutter to wherever its steps were counted from.
+
+### Tests
+- `tests/freecad/h4_test.py` (FreeCADCmd): a polar and a Wrap Job posted for both controllers: no `G53` / `G43`
+  for the H4, the park lines, the notes, the same cutting moves, LinuxCNC unchanged.
+- The FreeCAD tests (`tests/freecad/run.sh`) now also run on GitHub (`.github/workflows/freecad.yml`, FreeCAD
+  26.3 AppImage, virtual screen).
+- The programs of this version (web Wrap, addon polar and Polar Wrap) pass the NanoEls H4 checks (interpreter,
+  motion simulation, corners, self-test, same positions as LinuxCNC): `Marioskiv/nanoels-cnc`, `h4/test/cam`.
+
 ## 2.26.1 — G-code written without spaces
 
 ### Fixed

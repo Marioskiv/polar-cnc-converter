@@ -222,7 +222,7 @@ def run():
     dlg = dialogs.SettingsDialog(job, Gui.getMainWindow())
     dlg.show()
     pump(200)
-    check(len(dlg.findChildren(QtGui.QToolButton, "polarFieldHelp")) == 7, "settings: a ? on every field")
+    check(len(dlg.findChildren(QtGui.QToolButton, "polarFieldHelp")) == 8, "settings: a ? on every field")
     check(dlg.kind_box.currentIndex() == 1 and dlg.kind_box.count() == 3,
           "settings: machining type Normal / Polar / Wrap, Polar chosen")
     check(not dlg.diameter.isEnabled() and not dlg.past.isEnabled() and not dlg.wrap_xmax.isEnabled(),

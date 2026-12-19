@@ -69,7 +69,13 @@ measured** (for example always to the stop, or with a stop collar). Keep one too
 in the Z column, Wrap lengths in the X column (`G43` applies every axis of the entry).
 
 The park assumes that machine Z0 is the park position away from the part (as on the author's machine, homed like
-a mill). If yours has machine Z0 at the chuck end, untick *Polar Tool Change Park*. A Tool Controller without a
+a mill). If yours has machine Z0 at the chuck end, untick *Polar Tool Change Park*.
+
+**NanoEls H4** (Machining type → *Controller*): the H4 has no Home All switches and no tool table, so for it the
+post writes no `G53` and no `G43`. The park stays in work coordinates (Polar: `G0 Z<the highest Z of the
+program>`; Wrap: `G0 X<X max>`), and at every `M6` the H4 pauses: put in the new cutter, touch it off (Z on the
+face; in Wrap X, the radius, on a diameter you have measured), then Resume. Set the H4's *Pause the program when
+the spindle stops* off: C turns the chuck. A Tool Controller without a
 spindle speed is refused: FreeCAD would write no `M3` and the next cutter would go in with the spindle stopped.
 While the router is switched by hand, `M3`/`M5` do nothing: switch it off yourself before changing the cutter.
 
