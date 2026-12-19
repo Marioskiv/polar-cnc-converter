@@ -60,6 +60,14 @@ wg=$(cat "$OUT/wrapgeo/result.txt" 2>/dev/null || echo "RESULT: no result (see $
 echo "wrap geometry: $wg"
 [ "$wg" = "RESULT: PASS" ] || result="$result; wrap geometry $wg"
 
+# the controller setting: LinuxCNC or NanoEls H4 (no G53, no G43 for the H4) (FreeCADCmd)
+HOME="$OUT/home" PC_OUT="$OUT/h4" PC_REPO="$REPO" "$CMD" "$REPO/tests/freecad/h4_test.py" \
+    > "$OUT/freecad-h4.log" 2>&1
+cat "$OUT/h4/log.txt" 2>/dev/null
+h4=$(cat "$OUT/h4/result.txt" 2>/dev/null || echo "RESULT: no result (see $OUT/freecad-h4.log)")
+echo "controller: $h4"
+[ "$h4" = "RESULT: PASS" ] || result="$result; controller $h4"
+
 # a Wrap Job (router radial): the real 3D part, Polar Wrap, chuck, Post Process, simulator
 HOME="$OUT/home" PC_OUT="$OUT/wrap" PC_REPO="$REPO" xvfb-run -a -s "-screen 0 1600x1000x24" \
     "$FREECAD" "$REPO/tests/freecad/wrap_test.py" > "$OUT/freecad-wrap.log" 2>&1

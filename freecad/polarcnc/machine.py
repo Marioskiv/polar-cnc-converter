@@ -16,6 +16,8 @@ ONE_SIDE = "One side of the centre"
 BOTH_SIDES = "Both sides"
 FACE = "Face (router parallel to Z)"
 WRAP = "Wrap (router radial, outside of a cylinder)"
+LINUXCNC = "LinuxCNC"
+H4 = "NanoEls H4"
 
 # name, type, tooltip
 PROPERTIES = (
@@ -47,6 +49,12 @@ PROPERTIES = (
      "then G53 G0 X0; Wrap: X out to X max, then G53 G0 Z0. C stays. Only for a machine whose "
      "machine Z0 (where Home All leaves Z) is the park position AWAY from the part, as on the "
      "author's lathe conversion. Untick if machine Z0 is at the chuck end."),
+    ("PolarController", "App::PropertyEnumeration",
+     "The controller that runs the program. LinuxCNC: tool lengths from its tool table (G43), the "
+     "tool change park in machine coordinates (G53, after Home All). NanoEls H4: no Home All "
+     "switches and no tool table, so no G53 and no G43: the park stays in work coordinates "
+     "(face: Z up to the highest Z of the program; Wrap: X out to X max) and every new tool is "
+     "touched off at its M6 (Z on the face, X in Wrap)."),
     ("PolarProfile", "App::PropertyFile",
      "Optional machine profile (.polar-profile.json, saved from the web page): rotary letter, "
      "directions, X as diameter, chord tolerance, centre mode."),
@@ -95,11 +103,19 @@ def add_settings(job):
     layout = getattr(job, "PolarLayout", "") or FACE
     job.PolarLayout = [FACE, WRAP]
     job.PolarLayout = layout if layout in (FACE, WRAP) else FACE
+    ctrl = getattr(job, "PolarController", "") or LINUXCNC
+    job.PolarController = [LINUXCNC, H4]
+    job.PolarController = ctrl if ctrl in (LINUXCNC, H4) else LINUXCNC
     job.PolarProfile = job.PolarProfile or ""
 
 
 def is_wrap(job):
     return getattr(job, "PolarLayout", FACE) == WRAP
+
+
+def is_h4(job):
+    """The program is for a NanoEls H4: no G53 (no Home All switches) and no G43 (no tool table)."""
+    return getattr(job, "PolarController", LINUXCNC) == H4
 
 
 def wrap_radius(job):

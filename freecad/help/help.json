@@ -315,6 +315,16 @@
     "d": "Μόνο για Wrap: τσέκαρέ το όταν τα μήκη των κοπτικών είναι στη στήλη X του πίνακα εργαλείων του LinuxCNC (το router είναι πλάγια). Μέχρι τότε πρόγραμμα με G43 δεν γράφεται."
    }
   },
+  "Settings:Controller": {
+   "en": {
+    "t": "Controller",
+    "d": "What runs the program. LinuxCNC: tool lengths from its tool table (G43), the tool change park in machine coordinates (G53, after Home All). NanoEls H4: no Home All switches and no tool table, so no G53 and no G43: before every tool change Z goes up to the highest Z of the program (face) or X out to X max (Wrap), and you touch off every new tool at its M6 (Z on the face, X in Wrap)."
+   },
+   "el": {
+    "t": "Ελεγκτής",
+    "d": "Τι τρέχει το πρόγραμμα. LinuxCNC: μήκη κοπτικών από τον πίνακα εργαλείων του (G43), στάθμευση για αλλαγή εργαλείου σε συντεταγμένες μηχανής (G53, μετά το Home All). NanoEls H4: δεν έχει διακόπτες Home All ούτε πίνακα εργαλείων, άρα ούτε G53 ούτε G43: πριν από κάθε αλλαγή εργαλείου ο Z ανεβαίνει στο ψηλότερο Z του προγράμματος (πρόσωπο) ή ο X βγαίνει στο X Max (Wrap), και μηδενίζεις κάθε νέο κοπτικό στο M6 του (Z στο πρόσωπο, X στο Wrap)."
+   }
+  },
   "Chuck:Type": {
    "en": {
     "t": "Type",
