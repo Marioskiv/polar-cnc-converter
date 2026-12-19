@@ -315,14 +315,14 @@
     "d": "Μόνο για Wrap: τσέκαρέ το όταν τα μήκη των κοπτικών είναι στη στήλη X του πίνακα εργαλείων του LinuxCNC (το router είναι πλάγια). Μέχρι τότε πρόγραμμα με G43 δεν γράφεται."
    }
   },
-  "Settings:Controller": {
+  "Settings:WrapParkZ": {
    "en": {
-    "t": "Controller",
-    "d": "What runs the program. LinuxCNC: tool lengths from its tool table (G43), the tool change park in machine coordinates (G53, after Home All). NanoEls H4: no Home All switches and no tool table, so no G53 and no G43: before every tool change Z goes up to the highest Z of the program (face) or X out to X max (Wrap), and you touch off every new tool at its M6 (Z on the face, X in Wrap)."
+    "t": "Wrap: Z to the park too",
+    "d": "Wrap only. At every tool change X first goes out to X max, away from the bar. Ticked: then Z goes to its park (where Home All leaves it, G53 Z0). Not ticked (default): Z stays where it is, because a tailstock may be holding the end of the part."
    },
    "el": {
-    "t": "Ελεγκτής",
-    "d": "Τι τρέχει το πρόγραμμα. LinuxCNC: μήκη κοπτικών από τον πίνακα εργαλείων του (G43), στάθμευση για αλλαγή εργαλείου σε συντεταγμένες μηχανής (G53, μετά το Home All). NanoEls H4: δεν έχει διακόπτες Home All ούτε πίνακα εργαλείων, άρα ούτε G53 ούτε G43: πριν από κάθε αλλαγή εργαλείου ο Z ανεβαίνει στο ψηλότερο Z του προγράμματος (πρόσωπο) ή ο X βγαίνει στο X Max (Wrap), και μηδενίζεις κάθε νέο κοπτικό στο M6 του (Z στο πρόσωπο, X στο Wrap)."
+    "t": "Wrap: και ο Z στη στάθμευση",
+    "d": "Μόνο για Wrap. Σε κάθε αλλαγή εργαλείου ο X βγαίνει πρώτα στο X Max, μακριά από τη μπάρα. Τσεκαρισμένο: μετά ο Z πηγαίνει στη στάθμευσή του (εκεί που τον αφήνει το Home All, G53 Z0). Χωρίς τσεκ (προεπιλογή): ο Z μένει εκεί που είναι, γιατί μπορεί η κουκουβάγια να κρατά την άκρη του κομματιού."
    }
   },
   "Chuck:Type": {

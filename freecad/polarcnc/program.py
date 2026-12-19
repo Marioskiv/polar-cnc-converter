@@ -108,10 +108,6 @@ def wrap_tool_length_check(job, text):
     until the Job says the lengths are in the X column."""
     import re
     uses = any(re.search(r"\bG\s*0*43(?![.\d])", l.split("(")[0].upper()) for l in text.splitlines())
-    if uses and machine.is_h4(job):
-        # the post leaves G43 out for the H4 (--no-tlo); one still here came from a hand edit
-        raise ValueError("the program uses tool length offsets (G43), and the NanoEls H4 has no tool "
-                         "table: touch off X with every tool at its M6 instead.")
     if uses and not getattr(job, "PolarWrapToolLengthInX", False):
         raise ValueError(
             "the program uses tool length offsets (G43), and in Wrap the router lies sideways: its "
@@ -203,32 +199,20 @@ def _code(line):
     return line.split("(")[0].split(";")[0].upper()
 
 
-def tool_change_park(polar, opts, h4=False):
+def tool_change_park(polar, opts, wrap_park_z=False):
     """Before every tool change (M6) the cutter goes where it can be changed by hand; C stays.
     Face layout: Z to machine Z0 first (where Home All parks it, at the tailstock end, away from
-    the part), then X to machine X0 (the chuck centre). Wrap layout: X out to X max first (away
-    from the bar), then Z to machine Z0. G53 goes to the machine position whatever the tool length
-    offset. After M6 the converter's next move gives every axis again.
-    NanoEls H4 (h4): it has no Home All switches, so its machine coordinates are wherever the
-    steps were counted from, not a park position: no G53. Face: Z up to the highest Z the program
-    reaches (its safe height); Wrap: X out to X max. Work coordinates, the other axes stay."""
+    the part), then X to machine X0 (the chuck centre). Wrap layout: X out to X max (away from the
+    bar); Z to machine Z0 after it only with wrap_park_z (a tailstock may hold the part's end). G53 goes to the machine position whatever the tool length
+    offset. After M6 the converter's next move gives every axis again."""
     import re
-    if h4:
-        if opts.get("layout") == "wrap":
-            x_out = (-1 if opts.get("invertX") else 1) * float(opts["xMax"])
-            park = ["( tool change: X out to X max, work coordinates (H4: no G53); Z and C stay )",
-                    "G0 X%.4f" % x_out]
-        else:
-            zs = [float(m.group(1)) for line in polar.split("\n")
-                  for m in [re.search(r"\bZ\s*([-+]?\d*\.?\d+)", _code(line))] if m]
-            if not zs:
-                return polar
-            park = ["( tool change: Z up to the highest Z of the program, work coordinates (H4: no "
-                    "G53); X and C stay )", "G0 Z%.4f" % max(zs)]
-    elif opts.get("layout") == "wrap":
+    if opts.get("layout") == "wrap":
         x_out = (-1 if opts.get("invertX") else 1) * float(opts["xMax"])
-        park = ["( tool change: X out, then Z to the park position; C stays )",
-                "G0 X%.4f" % x_out, "G53 G0 Z0"]
+        if wrap_park_z:
+            park = ["( tool change: X out, then Z to the park position; C stays )",
+                    "G0 X%.4f" % x_out, "G53 G0 Z0"]
+        else:
+            park = ["( tool change: X out; Z stays (tailstock), C stays )", "G0 X%.4f" % x_out]
     else:
         park = ["( tool change: Z to the park position, then X to the centre; C stays )",
                 "G53 G0 Z0", "G53 G0 X0"]

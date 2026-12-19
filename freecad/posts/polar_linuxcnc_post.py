@@ -99,8 +99,6 @@ def _polar_program(job, objectslist, argstring, quiet=False):
                        "\nSet Spindle Speed (and direction Forward) in its Tool Controller.")
 
     # the milling program, without its editor (it is not what goes to the machine)
-    if machine.is_h4(job) and "--no-tlo" not in argstring:
-        argstring += " --no-tlo"         # the H4 has no tool table: no G43
     cartesian = program.cartesian(objectslist, argstring)
     if wrap:                # the real part's paths, unrolled for the wrap layout
         try:
@@ -119,7 +117,7 @@ def _polar_program(job, objectslist, argstring, quiet=False):
     _machine_check(polar, job, ops, opts, wrap, held)
     # after the checks: the park before each tool change (machine coordinates), the spindle off
     if getattr(job, "PolarToolChangePark", True):
-        polar = program.tool_change_park(polar, opts, machine.is_h4(job))
+        polar = program.tool_change_park(polar, opts, bool(getattr(job, "PolarWrapParkZ", False)))
     return program.spindle_off_at_end(polar)
 
 
@@ -173,10 +171,6 @@ def _with_setup_notes(polar, job, wrap, held):
                 notes.append("( Note: Z0 is not on the stock top in this Job )")
         if held is not None:
             notes.append("( Chuck: %s, grip %.1f mm )" % (held.Preset, held.GripLength.Value))
-        if machine.is_h4(job):
-            notes.append("( NanoEls H4: no tool table - at every M6 touch off %s with the new tool. C turns "
-                         "the chuck: setting 'Pause the program when the spindle stops' off )"
-                         % ("X (the radius) on a measured diameter" if wrap else "Z"))
     except Exception:
         return polar
     lines = polar.split("\n")

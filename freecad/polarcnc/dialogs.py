@@ -74,10 +74,9 @@ class SettingsDialog(QtGui.QDialog):
         self.in_x = QtGui.QCheckBox()
         self.in_x.setChecked(bool(getattr(job, "PolarWrapToolLengthInX", False)))
         help.add_row(form, "Settings:ToolLengthInX", "Tool lengths in X", self.in_x)
-        self.ctrl = QtGui.QComboBox()
-        self.ctrl.addItems([machine.LINUXCNC, machine.H4])
-        self.ctrl.setCurrentIndex(1 if machine.is_h4(job) else 0)
-        help.add_row(form, "Settings:Controller", "Controller", self.ctrl)
+        self.park_z = QtGui.QCheckBox()
+        self.park_z.setChecked(bool(getattr(job, "PolarWrapParkZ", False)))
+        help.add_row(form, "Settings:WrapParkZ", "Wrap: Z to the park too", self.park_z)
         self.what = QtGui.QLabel()
         self.what.setObjectName("what")
         self.what.setWordWrap(True)
@@ -94,7 +93,6 @@ class SettingsDialog(QtGui.QDialog):
         lay.addWidget(buttons)
         self.kind_box.currentIndexChanged.connect(self._enable)
         self.side.currentIndexChanged.connect(self._enable)
-        self.ctrl.currentIndexChanged.connect(self._enable)
         for box in (self.xmax, self.wrap_xmax, self.diameter):
             box.valueChanged.connect(lambda *_: self.problem.setText(""))
         self._enable()
@@ -111,8 +109,8 @@ class SettingsDialog(QtGui.QDialog):
         self.past.setEnabled(face and self.side.currentIndex() == 1)
         self.wrap_xmax.setEnabled(wrap)
         self.diameter.setEnabled(wrap)
-        self.in_x.setEnabled(wrap and self.ctrl.currentIndex() == 0)
-        self.ctrl.setEnabled(face or wrap)
+        self.in_x.setEnabled(wrap)
+        self.park_z.setEnabled(wrap)
         self.what.setText(text("what_" + kind))
         self.problem.setText("")
 
@@ -141,7 +139,7 @@ class SettingsDialog(QtGui.QDialog):
         job.PolarWrapXMax = self.wrap_xmax.value()
         job.PolarWrapDiameter = self.diameter.value()
         job.PolarWrapToolLengthInX = self.in_x.isChecked()
-        job.PolarController = machine.H4 if self.ctrl.currentIndex() == 1 else machine.LINUXCNC
+        job.PolarWrapParkZ = self.park_z.isChecked()
         self.kind = kind
         super().accept()
 

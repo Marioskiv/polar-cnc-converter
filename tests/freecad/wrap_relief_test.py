@@ -201,9 +201,16 @@ def go():
             # Wrap: before every tool change X out to X max (away from the bar), then Z to the park
             lines = out.splitlines()
             m6 = [i for i, l in enumerate(lines) if l.split("(")[0].strip().startswith("M6")]
-            check(len(m6) == 3 and all(lines[i - 2:i] == ["G0 X125.0000", "G53 G0 Z0"] for i in m6),
-                  "Wrap: before every M6 X out to X max, then Z to the park: %s"
+            check(len(m6) == 3 and all(lines[i - 1] == "G0 X125.0000" and "G53" not in lines[i - 2] for i in m6),
+                  "Wrap: before every M6 X out to X max, Z stays (tailstock): %s"
                   % [lines[i - 3:i + 1] for i in m6[:1]])
+            job.PolarWrapParkZ = True
+            res = PostProcessorFactory.get_post_processor(job, "polar_linuxcnc").export()
+            lz = (res[0][1] if res else "").splitlines()
+            m6z = [i for i, l in enumerate(lz) if l.split("(")[0].strip().startswith("M6")]
+            check(len(m6z) == 3 and all(lz[i - 2:i] == ["G0 X125.0000", "G53 G0 Z0"] for i in m6z),
+                  "Wrap Park Z ticked: X out first, then Z to the park")
+            job.PolarWrapParkZ = False
             check(all(any(l.startswith("M3 S12000") for l in lines[i:i + 6]) for i in m6),
                   "after every M6 the spindle starts again (M3 S12000)")
         panel = simulator.open_for(job)
