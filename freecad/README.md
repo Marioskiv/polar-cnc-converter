@@ -63,6 +63,11 @@ writes a park move (machine coordinates, C does not move):
 - **Wrap**: `G0 X<X max>` (out, away from the bar). Z stays, as a tailstock may hold the part; tick *Wrap: Z to the
   park too* (Job → Polar Wrap Park Z) to add `G53 G0 Z0` after X.
 
+Right before each `M6` an operator message `(MSG, …)` names the new cutter (number, diameter) and what to touch off
+with it, with the value: **Polar**: Z with the tool end on the stock top; **Wrap**: X with the tool end on a measured
+diameter (X = diameter / 2), and Z with the side of the tool on the free end (Z = the end + the tool radius). Job →
+*Polar Tool Change Message* turns it off.
+
 At `M6` LinuxCNC stops the spindle and shows the tool-change dialog; change the cutter and press Continue: the
 program applies the new cutter's length from the tool table (`G43`), starts the spindle (`M3 S…`) and goes on by
 itself. No new touch-off is needed **if every cutter goes into the collet exactly as it was when its length was
@@ -114,6 +119,15 @@ chuck). **Nothing is drawn flat**: the part is used as it is.
 5. **Polar simulation** shows the part, the chuck and the router radial; **Post Process** writes the wrapped program
    (G93, X = radius, C round, Z along) and refuses it if the router would run into the chuck (often a rapid next to
    the jaws).
+6. **Zeros on the machine, with every tool** (as radial live tools on a turn-mill lathe — Haas, Fanuc):
+   - **X**: touch the **end** of the tool on a diameter you have **measured**: X = diameter / 2 (the radius).
+   - **Z**: the program's Z is the **centre** of the tool, and a radial tool can only touch the free end of the stock
+     with its **side**: touch it there from outside, and set **Z = the free end + the tool radius** (free end at
+     Z 61, Ø6 cutter: Z 64). Simplest: draw the part with its free end at Z0, then Z = the tool radius.
+   - The program's first lines say where the free end is, and **before every M6 a message `(MSG, …)` gives the new
+     cutter and both values** (LinuxCNC shows it; the NanoEls H4 shows it at the tool-change pause). Job → *Polar
+     Tool Change Message* (on by default): untick it when the lengths come from a tool table and no touch-off is
+     needed.
 
 **Several cutters (a relief with details).** Polar Wrap does not choose the cutter: it makes the path for the cutter
 of its tool controller, cuts only where that cutter fits and leaves the rest. For a relief:

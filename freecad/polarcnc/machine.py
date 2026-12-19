@@ -51,6 +51,11 @@ PROPERTIES = (
     ("PolarWrapParkZ", "App::PropertyBool",
      "Wrap only: at a tool change, after X has gone out to X max, Z goes to its park too (G53 G0 Z0). "
      "Off (default): Z stays, as a tailstock may hold the end of the part."),
+    ("PolarToolChangeMessage", "App::PropertyBool",
+     "Before every tool change (M6) an operator message (MSG): the new cutter and what to touch off with "
+     "it, with the value. Face: Z on the stock top. Wrap: X on a measured diameter (X = the radius) and Z "
+     "with the side of the tool on the stock end (the end + the tool radius). On by default; untick when "
+     "the tool lengths come from a tool table (G43) and no touch-off is needed."),
     ("PolarProfile", "App::PropertyFile",
      "Optional machine profile (.polar-profile.json, saved from the web page): rotary letter, "
      "directions, X as diameter, chord tolerance, centre mode."),
@@ -91,8 +96,8 @@ def add_settings(job):
     for name, typ, tip in PROPERTIES:
         if not hasattr(job, name):
             job.addProperty(typ, name, GROUP, tip)
-            if name == "PolarToolChangePark":
-                job.PolarToolChangePark = True
+            if name in ("PolarToolChangePark", "PolarToolChangeMessage"):
+                setattr(job, name, True)
     side = job.PolarCuttingSide if job.PolarCuttingSide in (ONE_SIDE, BOTH_SIDES) else ONE_SIDE
     job.PolarCuttingSide = [ONE_SIDE, BOTH_SIDES]
     job.PolarCuttingSide = side

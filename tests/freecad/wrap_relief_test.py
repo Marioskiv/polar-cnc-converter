@@ -201,14 +201,33 @@ def go():
             # Wrap: before every tool change X out to X max (away from the bar), then Z to the park
             lines = out.splitlines()
             m6 = [i for i, l in enumerate(lines) if l.split("(")[0].strip().startswith("M6")]
-            check(len(m6) == 3 and all(lines[i - 1] == "G0 X125.0000" and "G53" not in lines[i - 2] for i in m6),
+            check(len(m6) == 3 and all(lines[i - 2] == "G0 X125.0000" and "G53" not in lines[i - 3] for i in m6),
                   "Wrap: before every M6 X out to X max, Z stays (tailstock): %s"
-                  % [lines[i - 3:i + 1] for i in m6[:1]])
+                  % [lines[i - 4:i + 1] for i in m6[:1]])
+            # 2.28.0: right before M6: X on a measured diameter, Z with the SIDE of the tool on the free end =
+            # the end + the tool radius (the program's Z is the tool centre), the values of this tool
+            import re as _re
+            top = job.Stock.Shape.BoundBox.ZMax
+            dia = {int(tc.ToolNumber): tc.Tool.Diameter.Value for tc in job.Tools.Group}
+            good = True
+            for i in m6:
+                m = _re.match(r"\(MSG, T(\d+) D([\d.]+): touch off X on a measured diameter with the tool end: "
+                              r"X = diameter/2\. Touch off Z on the stock end with the tool side: "
+                              r"Z ([-\d.]+) = ([-\d.]+) \+ radius ([\d.]+)\)$", lines[i - 1])
+                t = _re.search(r"T(\d+)", lines[i].split("(")[0])
+                good = good and m is not None and t is not None and int(m.group(1)) == int(t.group(1)) \
+                    and abs(float(m.group(2)) - dia[int(m.group(1))]) < 1e-3 \
+                    and abs(float(m.group(4)) - top) < 1e-3 and abs(float(m.group(5)) - dia[int(m.group(1))] / 2) < 1e-3 \
+                    and abs(float(m.group(3)) - (top + dia[int(m.group(1))] / 2)) < 1e-3
+            check(good, "Wrap: before every M6 a message: X on a measured diameter, Z = free end + tool radius: %s"
+                  % [lines[i - 1] for i in m6[:1]])
+            check("touch off Z with the SIDE of the tool on the free end, Z = %.3f + the tool radius" % top in out,
+                  "Wrap header: Z with the side of the tool, + the tool radius")
             job.PolarWrapParkZ = True
             res = PostProcessorFactory.get_post_processor(job, "polar_linuxcnc").export()
             lz = (res[0][1] if res else "").splitlines()
             m6z = [i for i, l in enumerate(lz) if l.split("(")[0].strip().startswith("M6")]
-            check(len(m6z) == 3 and all(lz[i - 2:i] == ["G0 X125.0000", "G53 G0 Z0"] for i in m6z),
+            check(len(m6z) == 3 and all(lz[i - 3:i - 1] == ["G0 X125.0000", "G53 G0 Z0"] for i in m6z),
                   "Wrap Park Z ticked: X out first, then Z to the park")
             job.PolarWrapParkZ = False
             check(all(any(l.startswith("M3 S12000") for l in lines[i:i + 6]) for i in m6),

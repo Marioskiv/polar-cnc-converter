@@ -104,6 +104,11 @@ for (const R0 of [10, 30]) {
     for (const [name, prog] of Object.entries(CASES)) {
       const out = convert(prog, Object.assign({ layout: 'wrap', wrapRadius: R0, xMax: 200 }, opts));
       ok(/^\( Wrap G-code - G93/.test(out), name + ': wrap header');
+      // 2.28.0: the header says how to touch off a radial tool: X on a measured diameter, Z with its side + radius
+      ok(out.indexOf('touch off X with the tool end on a measured diameter, X = '
+        + (opts.xDiameter ? 'the diameter' : 'diameter/2')) > 0
+        && out.indexOf('touch off Z with the SIDE of the tool on a face, Z = that face + the tool radius') > 0,
+        name + ': wrap header: how to touch off X and Z');
       ok(out.indexOf('G93') > 0 && /G94\s+\( restore/.test(out), name + ': G93 ... G94');
       const cam = camPath(prog).filter(p => p.cut);
       // feeds of the written G1 blocks, in order: the CAM feed modal at each G1/G2/G3

@@ -113,7 +113,13 @@
         '( Output profile: rotary ' + ROT + (O.invertC ? ' inverted' : '') + ', X '
           + (O.xDiameter ? 'diameter' : 'radius') + (O.invertX ? ' inverted' : '')
           + (O.xMax !== null ? '  |  X max ' + O.xMax.toFixed(1) : '') + ' )',
-        '( Tool length lies along X: give it in the X column of the tool table - G43 applies it )'
+        '( Tool length lies along X: give it in the X column of the tool table - G43 applies it )',
+        // 2.28.0: how to touch off a radial tool (as radial live tools on a turn-mill): X with its end on a
+        // measured diameter; Z with its SIDE on a face, and Z is the tool centre: the face + the tool radius
+        '( Setup, every tool: X0 = the chuck axis; touch off X with the tool end on a measured diameter, X = '
+          + (O.invertX ? '-' : '') + (O.xDiameter ? 'the diameter' : 'diameter/2')
+          + '. Z = CAM X: touch off Z with the SIDE of the tool on a face, Z = that face + the tool radius'
+          + ' when the tool is on its far side from the chuck )'
       ];
     }
 
