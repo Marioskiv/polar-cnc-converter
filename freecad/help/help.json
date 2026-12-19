@@ -657,8 +657,8 @@
  },
  "notes": {
   "PolarWrap": {
-   "en": "The part as it is (solid or STL), its axis on Z: it is unrolled automatically and machined with helices round it, from the free end toward the chuck. Set the stock diameter in the Job (Polar Wrap Diameter).",
-   "el": "Το κομμάτι όπως είναι (στερεό ή STL), με τον άξονά του στον Z: ξετυλίγεται μόνο του και κόβεται σε έλικα γύρω-γύρω, από την ελεύθερη άκρη προς το τσοκ. Τη διάμετρο της μπάρας τη βάζεις στο Job (Polar Wrap Diameter)."
+   "en": "The part as it is (solid or STL), its axis on Z: it is unrolled automatically and machined with helices round it, from the free end toward the chuck. Set the stock diameter in the Job (Polar Wrap Diameter). On the machine, with every tool: X with the tool end on a measured diameter (X = the radius); Z with the SIDE of the tool on the free end: Z = the end + the tool radius (the message at each M6 gives both values).",
+   "el": "Το κομμάτι όπως είναι (στερεό ή STL), με τον άξονά του στον Z: ξετυλίγεται μόνο του και κόβεται σε έλικα γύρω-γύρω, από την ελεύθερη άκρη προς το τσοκ. Τη διάμετρο της μπάρας τη βάζεις στο Job (Polar Wrap Diameter). Στο μηχάνημα, με κάθε κοπτικό: X με τη μύτη σε μετρημένη διάμετρο (X = η ακτίνα)· Z με το ΠΛΑΪ του κοπτικού στην ελεύθερη άκρη: Z = η άκρη + η ακτίνα του κοπτικού (το μήνυμα σε κάθε M6 δίνει και τις δύο τιμές)."
   }
  },
  "dialogs": {

@@ -224,6 +224,42 @@ def tool_change_park(polar, opts, wrap_park_z=False):
     return "\n".join(out)
 
 
+def tool_change_messages(polar, layout, stock_top, diameters, x_diameter=False, invert_x=False):
+    """Before every tool change (M6) an operator message, (MSG, ...) as LinuxCNC shows it (the H4 shows it
+    at the pause): the new cutter and what to touch off with it, with the value. Face: Z with the tool
+    end on the stock top (X0 is the chuck axis after Home All: no X touch-off). Wrap (router radial):
+    X with the tool end on a measured diameter (X = the radius), and Z with the SIDE of the tool on the
+    free end of the stock: the program's Z is the tool centre, so the value is the end + the tool radius
+    (as radial live tools on a turn-mill: Haas, Fanuc). diameters: tool number -> cutter diameter (mm).
+    No parentheses inside: a ')' would end the comment."""
+    import re
+    out = []
+    tool = None
+    for line in polar.split("\n"):
+        code = _code(line)
+        t = re.search(r"\bT\s*(\d+)", code)
+        if t:
+            tool = int(t.group(1))
+        if re.search(r"\bM0*6\b", code):
+            d = diameters.get(tool) if tool is not None else None
+            name = ("T%d D%.3f" % (tool, d)) if d else ("T%d" % tool if tool is not None else "the new tool")
+            if layout == "wrap":
+                x = "diameter" if x_diameter else "diameter/2"
+                x = ("-" + x) if invert_x else x
+                if d:
+                    z = "Z %.3f = %.3f + radius %.3f" % (stock_top + d / 2.0, stock_top, d / 2.0)
+                else:
+                    z = "Z = %.3f + the tool radius" % stock_top
+                msg = ("%s: touch off X on a measured diameter with the tool end: X = %s. "
+                       "Touch off Z on the stock end with the tool side: %s" % (name, x, z))
+            else:
+                msg = ("%s: touch off Z on the stock top with the tool end: Z %.3f. "
+                       "X needs none: X0 = the chuck axis" % (name, stock_top))
+            out.append("(MSG, %s)" % msg)
+        out.append(line)
+    return "\n".join(out)
+
+
 def spindle_off_at_end(polar):
     """M5 before the program end (M2/M30) if the spindle was left on."""
     import re

@@ -156,9 +156,19 @@ def go():
             open(os.path.join(OUT, "polar.ngc"), "w").write(polar)
             lines = polar.splitlines()
             m6 = [i for i, l in enumerate(lines) if l.split("(")[0].strip().startswith("M6")]
-            check(m6 and all(lines[i - 2:i] == ["G53 G0 Z0", "G53 G0 X0"] for i in m6),
+            check(m6 and all(lines[i - 3:i - 1] == ["G53 G0 Z0", "G53 G0 X0"] for i in m6),
                   "before every M6: Z to the park (G53 Z0), then X to the centre (G53 X0): %s"
-                  % [lines[i - 3:i + 1] for i in m6[:1]])
+                  % [lines[i - 4:i + 1] for i in m6[:1]])
+            # 2.28.0: right before M6 what to touch off with the new cutter, with the value
+            top = job.Stock.Shape.BoundBox.ZMax
+            want = "touch off Z on the stock top with the tool end: Z %.3f" % top
+            check(all(lines[i - 1].startswith("(MSG, T") and want in lines[i - 1]
+                      and lines[i - 1].count("(") == 1 and lines[i - 1].endswith(")") for i in m6),
+                  "before every M6 a message: the tool and Z on the stock top: %s" % [lines[i - 1] for i in m6[:1]])
+            job.PolarToolChangeMessage = False
+            res = PostProcessorFactory.get_post_processor(job, "polar_linuxcnc").export()
+            check(res and "(MSG," not in res[0][1], "Polar Tool Change Message off: no message")
+            job.PolarToolChangeMessage = True
             check(all(any(l.startswith("M3 S12000") for l in lines[i:i + 6]) for i in m6),
                   "after every M6 the spindle starts again (M3 S12000)")
             end = [i for i, l in enumerate(lines) if l.split("(")[0].strip() in ("M2", "M30")]

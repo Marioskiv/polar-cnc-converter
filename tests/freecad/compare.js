@@ -15,9 +15,11 @@ const read = f => fs.readFileSync(path.join(dir, f), 'utf8');
 const out = convert(read('cartesian.ngc'), JSON.parse(read('options.json')));
 // the two FreeCAD runs differ only in the post's "(Output Time:...)" comment; the FreeCAD post
 // also adds the operator's setup lines from the Job, the park before each tool change (a comment
-// and two moves) and an M5 before the program end (not the converter's)
+// and two moves), the operator's message before each M6 (MSG, 2.28.0) and an M5 before the program end (not the
+// converter's)
 const strip = t => {
-  const ls = t.split('\n').filter(l => !l.includes('Output Time') && !/^\( (Setup|Note|Chuck): /.test(l));
+  const ls = t.split('\n').filter(l => !l.includes('Output Time') && !/^\( (Setup|Note|Chuck|Every tool): /.test(l)
+    && !/^\(MSG, /.test(l));
   const out = [];
   for (let i = 0; i < ls.length; i++) {
     if (/^\( tool change: /.test(ls[i])) { i += 2; continue; }

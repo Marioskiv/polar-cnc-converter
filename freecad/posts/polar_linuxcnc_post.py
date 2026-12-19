@@ -118,7 +118,32 @@ def _polar_program(job, objectslist, argstring, quiet=False):
     # after the checks: the park before each tool change (machine coordinates), the spindle off
     if getattr(job, "PolarToolChangePark", True):
         polar = program.tool_change_park(polar, opts, bool(getattr(job, "PolarWrapParkZ", False)))
+    # then, right before each M6, what to touch off with the new cutter and the value (MSG)
+    if getattr(job, "PolarToolChangeMessage", True):
+        polar = program.tool_change_messages(polar, "wrap" if wrap else "face", _stock_top(job),
+                                             _diameters(ops), bool(opts.get("xDiameter")),
+                                             bool(opts.get("invertX")))
     return program.spindle_off_at_end(polar)
+
+
+def _stock_top(job):
+    """The stock's top (face) / free end (Wrap): the Z the touch-off refers to."""
+    try:
+        return job.Stock.Shape.BoundBox.ZMax
+    except Exception:
+        return 0.0
+
+
+def _diameters(ops):
+    """Tool number -> cutter diameter, from the operations' tool controllers."""
+    from polarcnc import collision
+    out = {}
+    for o in ops:
+        tc = getattr(o, "ToolController", None)
+        r = collision.tool_radius(o)
+        if tc is not None and r > 0:
+            out[int(tc.ToolNumber)] = max(out.get(int(tc.ToolNumber), 0.0), 2 * r)
+    return out
 
 
 def _machine_check(polar, job, ops, opts, wrap, held):
@@ -160,13 +185,18 @@ def _with_setup_notes(polar, job, wrap, held):
     try:
         sb = job.Stock.Shape.BoundBox
         if wrap:
+            # 2.28.0: the program's Z is the tool CENTRE; a radial tool touches the stock end with its
+            # side, so the touch-off value is the end + the tool radius (the radius was not said)
             notes.append("( Setup: X0 = the chuck axis, X = radius of the tool tip. Z: the part's free "
                          "end is at Z %.3f, its chuck end at Z %.3f )" % (sb.ZMax, sb.ZMin))
+            notes.append("( Every tool: touch off X with the tool end on a measured diameter, X = diameter/2; "
+                         "touch off Z with the SIDE of the tool on the free end, Z = %.3f + the tool radius. "
+                         "The message at each M6 gives the values )" % sb.ZMax)
         else:
             # 2.22.0: said plainly - "stock bottom ... touch off Z there" read as "touch off at
             # the bottom", wrong by the stock height
             notes.append("( Setup: X0 Y0 = the chuck axis. Touch off Z on the stock TOP with the "
-                         "value Z %.3f. Stock bottom at Z %.3f )" % (sb.ZMax, sb.ZMin))
+                         "value Z %.3f, with every tool. Stock bottom at Z %.3f )" % (sb.ZMax, sb.ZMin))
             if abs(sb.ZMax) > 1e-6:
                 notes.append("( Note: Z0 is not on the stock top in this Job )")
         if held is not None:

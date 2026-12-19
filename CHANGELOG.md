@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.28.0 — How to touch off, at every tool change
+
+### Fixed
+- **Wrap: the Z touch-off was not explained, and its value was wrong by the tool radius.** The program's Z is the
+  centre of the tool; a radial tool (router turned to the bar) can only touch the free end of the stock with its
+  side, so Z = the end + the tool radius. The Wrap header said only where the end is. Now (as radial live tools on a
+  turn-mill lathe — Haas, Fanuc, Siemens): the header says how to touch off X (tool end on a measured diameter,
+  X = diameter / 2) and Z (tool side on the free end, + the tool radius), the web page's Wrap header too.
+
+### Added
+- **A message before every tool change**: `(MSG, T2 D6.000: …)` right before each `M6`, with the new cutter and
+  the values to touch off. Polar: Z on the stock top. Wrap: X on a measured diameter, Z = free end + this cutter's
+  radius. LinuxCNC shows it; the NanoEls H4 (firmware 1.69) shows it at the tool-change pause. Job → *Polar Tool
+  Change Message* (on by default) turns it off, for tool tables with measured lengths.
+- The face header says to touch off Z with every tool.
+
+### Tests
+- `polar_post_test.py`: the message before every M6 (Z on the stock top), none with the setting off.
+  `wrap_relief_test.py`: every M6 message has this cutter's number, diameter and Z = free end + its radius; the
+  header line. `wrap.test.js`: the web Wrap header says how to touch off X and Z.
+
 ## 2.27.0 — Face default for FreeCAD 26.3, Wrap park keeps Z, FreeCAD tests on GitHub
 
 ### Fixed

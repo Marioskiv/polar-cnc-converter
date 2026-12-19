@@ -339,7 +339,9 @@ and enter the **wrap radius** (no default).
   shorter by the factor (R0 + Z) / R0 (cylindrical geometry, the same in G07.1). Walls are radial.
 - **Setting up:** the router's axis must pass through the chuck axis (centre height), X must read the true radius
   of the tool tip (touch off on a diameter you have measured), and the tool length lies along X: give it in the X
-  column of the tool table — G43 applies it. C turns are reported at the top of the file.
+  column of the tool table — G43 applies it. **Z is the tool centre**: a radial tool touches a face with its side,
+  so the touch-off value is that face's Z + the tool radius (as radial live tools on a turn-mill lathe: Haas, Fanuc
+  G07.1, Siemens TRACYL). The header says both (2.28.0). C turns are reported at the top of the file.
 - Verified (`tests/wrap.test.js`): the output is replayed as LinuxCNC runs it and mapped back onto the unrolled
   surface — lines exact, arcs within the chord tolerance, block times within 1 % of the true tip path / CAM feed —
   with radii 10 and 30, inverted C and X as diameter.
