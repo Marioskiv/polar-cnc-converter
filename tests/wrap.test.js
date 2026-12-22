@@ -203,6 +203,11 @@ for (const R0 of [10, 30]) {
   const i = g0.findIndex(l => /^G0 Z50\.0000 C/.test(l));
   ok(i > 0 && /^G0 X25\.0000$/.test(g0[i - 1]), 'after M6: X first, then Z/C: ' + g0.join(' | '));
 }
+// 2.30.0: the diameter for the H4's touch-off, a comment before the first move
+{
+  const out = convert('G21 G90\nG0 X0 Y0 Z5\nG1 Z-1 F100\nM30', { layout: 'wrap', wrapRadius: 22.5, xMax: 200 });
+  ok(/^\( polar-cnc stock: D=45\.0000 [^()]*\)$/m.test(out) && out.indexOf('polar-cnc stock') < out.search(/^G0/m), 'the wrap diameter is written: ' + out.split('\n').filter(l => /stock:/.test(l)));
+}
 // refusals: no wrap radius; Z below the chuck axis
 assert.throws(() => convert(CASES['slot along the part'], { layout: 'wrap', xMax: 200 }), /Wrap radius is not set/);
 checks++;

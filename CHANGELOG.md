@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.30.0 — the wrap diameter in the program
+
+### Added
+- Wrap programs carry `( polar-cnc stock: D=50.0000 - twice the wrap radius )`. The H4's app (2.08) proposes it when X is
+  touched off on the round surface. A comment only: the moves are the same.
+
 ## 2.29.0 — 4th-axis programs, and a simulator that shows the machined part
 
 ### Added
