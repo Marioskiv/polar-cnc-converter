@@ -40,6 +40,7 @@
 
   function create(O, out) {
     var R0 = O.wrapRadius;
+    var FOURTH = O.wrapInput === '4axis';   // 2.29.0: gcode-input.js has rewritten it as the unrolled program
     var ROT = O.rotaryAxis;
     var X_SCALE = O.xDiameter ? 2 : 1;
     var DEG = 180 / Math.PI;
@@ -54,9 +55,11 @@
     function wx(w) {
       var r = radius(w);
       if (r <= 0)
-        throw new Error('Line ' + srcLine + ': Z ' + w.toFixed(3) + ' would put the tool past the chuck axis '
-                        + '(wrap radius ' + R0 + ' mm). Z of the unrolled program is the height above the '
-                        + 'surface at the wrap radius.');
+        throw new Error('Line ' + srcLine + ': Z ' + (FOURTH && O.fourthZ === 'axis' ? r : w).toFixed(3) + ' would put the tool ' + (r < 0 ? 'past' : 'on') + ' the chuck axis '
+                        + (FOURTH ? '(4th-axis program, Z0 on ' + (O.fourthZ === 'axis' ? 'the axis). ' : 'the surface, radius ' + R0 + '). ')
+                          + 'Check where Z0 of the program is.' :
+                          '(wrap radius ' + R0 + ' mm). Z of the unrolled program is the height above the '
+                        + 'surface at the wrap radius.'));
       if (r < xLo) xLo = r;
       if (r > xHi) xHi = r;
       // 2.15.1: refused, not only reported - LinuxCNC refuses the file at load anyway
@@ -96,10 +99,10 @@
       return (f(0) + 4 * f(0.25) + 2 * f(0.5) + 4 * f(0.75) + f(1)) / 12;
     }
 
-    function feedMove(p) {
+    function feedMove(p, minutes) {      // minutes: the program's own time of the block (4th-axis input), else F
       var L = tipLength(last, p);
       if (L < 1e-9) { last = p; return; }
-      var T = Math.max(L / camFeed, MIN_TIME);
+      var T = Math.max(minutes > 0 ? minutes : L / camFeed, MIN_TIME);
       out.push('G1 ' + wx(p.w) + ' ' + wz(p.u) + ' ' + wc(p.v) + ' F' + (1 / T).toFixed(4));
       last = p;
     }
@@ -108,8 +111,11 @@
       return [
         '( Wrap G-code - G93 inverse time | router radial, X = radius, Z along the part, '
           + ROT + ' round it )',
-        '( Unrolled program: CAM X -> Z, CAM Y -> ' + ROT + ' = -Y / ' + R0 + ' mm, CAM Z -> X = '
-          + R0 + ' + Z )',
+        FOURTH
+          ? '( 4th-axis program: CAM X -> Z, CAM Z -> X = ' + (O.fourthZ === 'axis' ? 'Z, the distance from the axis' : R0 + ' + Z')
+            + ', CAM A -> ' + ROT + ' = ' + (O.fourthReverse ? '' : '-') + 'A )'
+          : '( Unrolled program: CAM X -> Z, CAM Y -> ' + ROT + ' = -Y / ' + R0 + ' mm, CAM Z -> X = '
+            + R0 + ' + Z )',
         '( Output profile: rotary ' + ROT + (O.invertC ? ' inverted' : '') + ', X '
           + (O.xDiameter ? 'diameter' : 'radius') + (O.invertX ? ' inverted' : '')
           + (O.xMax !== null ? '  |  X max ' + O.xMax.toFixed(1) : '') + ' )',
@@ -120,7 +126,7 @@
           + (O.invertX ? '-' : '') + (O.xDiameter ? 'the diameter' : 'diameter/2')
           + '. Z = CAM X: touch off Z with the SIDE of the tool on a face, Z = that face + the tool radius'
           + ' when the tool is on its far side from the chuck )'
-      ];
+      ].concat(FOURTH ? ['( Direction: cut a letter F shallow on scrap first - if it reads mirrored, change "A counts the other way" )'] : []);
     }
 
     function move(ev) {
@@ -158,7 +164,7 @@
       // the input stage has made sure X, Y and Z are known before a cutting move
       last = { u: ev.from.x, v: ev.from.y, w: ev.from.z };
       if (ev.kind === 'G1') {
-        feedMove(to);
+        feedMove(to, ev.time);
       } else {
         // 2.22.0: chords at half the tolerance, as the XZC layout (DECISIONS: "chord at tol/2")
         var pts = linearizeArc(ev.from.x, ev.from.y, ev.from.z, ev.to.x, ev.to.y, ev.to.z,
@@ -179,9 +185,9 @@
         if (Math.max(Math.abs(cLo), Math.abs(cHi)) > 99999)
           rep.push('( !! ' + ROT + ' goes past 99999 deg - raise [AXIS_' + ROT + '] MIN_LIMIT/MAX_LIMIT first )');
         // 2.15.0 (review): the tool offsets of an UNROLLED program are right only at R0
-        rep.push('( Note: in an unrolled program the CAM offsets the cutter at the wrap radius; below it a )');
-        rep.push('( radial cutter covers more: walls along the part come out wider. Keep depths small, )');
-        rep.push('( or use the FreeCAD Polar Wrap operation, which works on the real part. )');
+        if (!FOURTH) rep.push('( Note: in an unrolled program the CAM offsets the cutter at the wrap radius; below it a )');
+        if (!FOURTH) rep.push('( radial cutter covers more: walls along the part come out wider. Keep depths small, )');
+        if (!FOURTH) rep.push('( or use the FreeCAD Polar Wrap operation, which works on the real part. )');
       }
       layoutXZC.insertReport(out, rep);
     }

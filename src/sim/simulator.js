@@ -17,7 +17,7 @@ function initThree() {
   renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0d0d0d);
+  scene.background = new THREE.Color(0x1a2028);
   var w = canvas.clientWidth, h = canvas.clientHeight || 1;
   camera = new THREE.PerspectiveCamera(50, w / h, 0.01, 100000);
   camera.position.set(60, 60, 200);
@@ -28,11 +28,14 @@ function initThree() {
   controls.screenSpacePanning = true;
   controls.minDistance        = 1;
   controls.maxDistance        = 50000;
-  scene.add(new THREE.AmbientLight(0xffffff, 0.45));
-  var dl1 = new THREE.DirectionalLight(0xffffff, 0.85);
-  dl1.position.set(100, 150, 200); scene.add(dl1);
-  var dl2 = new THREE.DirectionalLight(0x4477cc, 0.25);
-  dl2.position.set(-150, -120, -200); scene.add(dl2);
+  // 2.29.0: soft light from all round, a key light low from the side (so that steps in the metal
+  // throw a visible shade), and a light that goes with the camera
+  scene.add(new THREE.HemisphereLight(0xe8eef6, 0x39424e, 0.55));
+  var dl1 = new THREE.DirectionalLight(0xfff4e6, 0.60);
+  dl1.position.set(180, 120, 110); scene.add(dl1);
+  var dl2 = new THREE.DirectionalLight(0x9db8dc, 0.22);
+  dl2.position.set(-150, -120, -60); scene.add(dl2);
+  camera.add(new THREE.DirectionalLight(0xffffff, 0.22)); scene.add(camera);
   viewRoot = new THREE.Group(); scene.add(viewRoot);   // 2.14.1: see state.js
   window.addEventListener('resize', onResize);
   onResize();
@@ -103,32 +106,15 @@ function buildScene(pts) {
   //   FreeCAD convention (Z=30 surface, Z=35 retract): g1ZMax=30 → surfaceZ=30.
   //   Standard CNC (Z=0 surface, Z=-5 depth): g1ZMax=0 → surfaceZ=0.
   var surfaceZ = Math.max(g1ZMax, 0);
+  sceneFaceZ = surfaceZ;
 
   // Workpiece group - rotation.z drives spindle in Rotary Mill Mode
   workpieceGroup = reg(new THREE.Group());
 
-  // Cylinder body — semi-transparent so the toolpath inside is visible
-  var cylMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(cylR, cylR, stockDepth, 64, 1, false),
-    new THREE.MeshPhongMaterial({
-      color: 0x3a7ab8, transparent: true, opacity: 0.45,
-      side: THREE.DoubleSide, depthWrite: false
-    })
-  );
-  cylMesh.rotation.x = Math.PI / 2;
-  cylMesh.position.z = surfaceZ - stockDepth / 2;
-  workpieceGroup.add(cylMesh);
-
-  // Top face disc at the cutting surface (surfaceZ)
-  var faceMesh = new THREE.Mesh(
-    new THREE.CircleGeometry(cylR, 64),
-    new THREE.MeshPhongMaterial({
-      color: 0x2a5a8a, transparent: true, opacity: 0.40,
-      side: THREE.DoubleSide, depthWrite: false
-    })
-  );
-  faceMesh.position.z = surfaceZ;
-  workpieceGroup.add(faceMesh);
+  // 2.29.0: solid metal: the face is the material map below, the side and the bottom are drawn here
+  // (until 2.28.0 a transparent blue cylinder with lines). The side's upper edge follows the map, so
+  // a cut that runs over the edge is open there too.
+  addChuck(cylR, surfaceZ - stockDepth, Math.min(stockDepth * 0.35, cylR * 0.5));
 
   // ── Material removal depth map (2026-10-01) ─────────────────────────────
   // A height grid fixed to the part (inside workpieceGroup, so it turns with
@@ -137,105 +123,20 @@ function buildScene(pts) {
   // advanced in step with the animation.
   matSim = null; materialStats = null;
   if (window.PolarCNC && PolarCNC.material) {
-    var matCfg = { stockR: cylR, surfaceZ: surfaceZ, toolDia: simToolDia };
+    var matCfg = { stockR: cylR, surfaceZ: surfaceZ, toolDia: simToolDia, maxCells: 420 };
     var fullRun = PolarCNC.material.createMaterial(matCfg);
     fullRun.advanceTo(pts, pts.length - 1);
     materialStats = fullRun.stats();
     matSim = PolarCNC.material.createMaterial(matCfg);
     buildMaterialMesh(matSim);
-    faceMesh.visible = false;
+  } else {
+    var faceMesh = new THREE.Mesh(new THREE.CircleGeometry(cylR, 96), metal());
+    faceMesh.position.z = surfaceZ;
+    workpieceGroup.add(faceMesh);
   }
+  buildStockSide(cylR, surfaceZ, stockDepth, matSim);
 
-  // Bottom face disc
-  var botMesh = new THREE.Mesh(
-    new THREE.CircleGeometry(cylR, 64),
-    new THREE.MeshPhongMaterial({
-      color: 0x1a3a5a, transparent: true, opacity: 0.35,
-      side: THREE.DoubleSide, depthWrite: false
-    })
-  );
-  botMesh.position.z = surfaceZ - stockDepth;
-  workpieceGroup.add(botMesh);
-
-  // Outline rings at top face and bottom face
-  var ringMat = new THREE.LineBasicMaterial({ color: 0x60aaee, transparent: true, opacity: 0.90 });
-  [surfaceZ, surfaceZ - stockDepth].forEach(function(fz) {
-    var verts = [], NS = 64;
-    for (var i = 0; i <= NS; i++) {
-      var a = (i / NS) * Math.PI * 2;
-      verts.push(cylR * Math.cos(a), cylR * Math.sin(a), fz);
-    }
-    var g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts), 3));
-    workpieceGroup.add(new THREE.Line(g, ringMat));
-  });
-
-  // Vertical edge lines connecting top ring to bottom ring
-  var edgeMat = new THREE.LineBasicMaterial({ color: 0x60aaee, transparent: true, opacity: 0.70 });
-  var NE = 16;
-  for (var i = 0; i < NE; i++) {
-    var a = (i / NE) * Math.PI * 2;
-    var ex = cylR * Math.cos(a), ey = cylR * Math.sin(a);
-    var ev = new Float32Array([ex, ey, surfaceZ, ex, ey, surfaceZ - stockDepth]);
-    var eg = new THREE.BufferGeometry();
-    eg.setAttribute('position', new THREE.BufferAttribute(ev, 3));
-    workpieceGroup.add(new THREE.Line(eg, edgeMat));
-  }
-
-  // 12 radial spokes on cutting face (top) - rotate visibly in Rotary Mode
-  var spokeMat = new THREE.LineBasicMaterial({ color: 0x4488cc, transparent: true, opacity: 0.85 });
-  var sv = [], NR = 12;
-  for (var i = 0; i < NR; i++) {
-    var a = (i / NR) * Math.PI * 2;
-    sv.push(0, 0, surfaceZ, cylR * Math.cos(a), cylR * Math.sin(a), surfaceZ);
-  }
-  var spokeGeo = new THREE.BufferGeometry();
-  spokeGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(sv), 3));
-  workpieceGroup.add(new THREE.LineSegments(spokeGeo, spokeMat));
-
-  // Toolpath lines - inside workpieceGroup so they rotate with it in Rotary Mode
-  var g1v = [], g0v = [], g1map = [], g0map = [];
-  for (var i = 1; i < pts.length; i++) {
-    var a = pts[i - 1], b = pts[i];
-    if (b.type === 'G1') {
-      g1v.push(a.x3, a.y3, a.z3, b.x3, b.y3, b.z3); g1map.push(i);
-    } else {
-      g0v.push(a.x3, a.y3, a.z3, b.x3, b.y3, b.z3); g0map.push(i);
-    }
-  }
-
-  // Pre-compute cumulative draw-counts for O(1) per-frame drawRange updates
-  g1Counts = new Int32Array(pts.length);
-  g0Counts = new Int32Array(pts.length);
-  var c1 = 0, c0 = 0, i1 = 0, i0 = 0;
-  for (var i = 0; i < pts.length; i++) {
-    while (i1 < g1map.length && g1map[i1] <= i) { c1++; i1++; }
-    while (i0 < g0map.length && g0map[i0] <= i) { c0++; i0++; }
-    g1Counts[i] = c1; g0Counts[i] = c0;
-  }
-
-  if (g1v.length > 0) {
-    var geo1 = new THREE.BufferGeometry();
-    geo1.setAttribute('position', new THREE.BufferAttribute(new Float32Array(g1v), 3));
-    geo1.setDrawRange(0, 0);
-    g1LineObj = new THREE.LineSegments(geo1, new THREE.LineBasicMaterial({ color: 0x00c8d4 }));
-    workpieceGroup.add(g1LineObj);
-  }
-  if (g0v.length > 0) {
-    var geo0 = new THREE.BufferGeometry();
-    geo0.setAttribute('position', new THREE.BufferAttribute(new Float32Array(g0v), 3));
-    geo0.setDrawRange(0, 0);
-    g0LineObj = new THREE.LineSegments(geo0,
-      new THREE.LineBasicMaterial({ color: 0xff6b35, transparent: true, opacity: 0.72 }));
-    workpieceGroup.add(g0LineObj);
-  }
-
-  // Pre-compute cumulative segment durations for O(log n) binary-search seek
-  segTimeCum = new Float64Array(pts.length);
-  segTimeCum[0] = 0;
-  for (var i = 1; i < pts.length; i++) {
-    segTimeCum[i] = segTimeCum[i - 1] + pts[i].segDurNom;
-  }
+  buildPathLines(pts);
 
   // Fixed scene elements (not in workpieceGroup - do not rotate)
   var axv = new Float32Array([0, 0, stockDepth * 0.55,  0, 0, -stockDepth * 1.55]);
@@ -246,43 +147,16 @@ function buildScene(pts) {
 
   reg(new THREE.AxesHelper(maxR * 0.22));
 
-  // End-Mill tool mesh
-  // Tip at local origin (Z=0). Body extends in +Z toward camera.
-  // CylinderGeometry default axis = local Y; rotation.x=PI/2 maps to world Z.
-  toolGroup = reg(new THREE.Group());
-  var ts       = Math.max(maxR * 0.050, 0.7);
-  var toolRad  = ts * 0.40;
-  var toolLen  = ts * 6.5;
-  var fluteLen = ts * 1.8;
-
-  var shank = new THREE.Mesh(
-    new THREE.CylinderGeometry(toolRad, toolRad, toolLen, 16),
-    new THREE.MeshPhongMaterial({ color: 0xaaaaaa, shininess: 70 })
-  );
-  shank.rotation.x = Math.PI / 2;
-  shank.position.z = toolLen / 2;
-  toolGroup.add(shank);
-
-  var flutes = new THREE.Mesh(
-    new THREE.CylinderGeometry(toolRad * 1.08, toolRad * 0.68, fluteLen, 6),
-    new THREE.MeshPhongMaterial({ color: 0xffd700, emissive: 0x221100, shininess: 160 })
-  );
-  flutes.rotation.x = Math.PI / 2;
-  flutes.position.z = fluteLen / 2;
-  toolGroup.add(flutes);
-
-  toolGroup.add(new THREE.PointLight(0xffcc44, 0.55, maxR * 0.9));
+  buildTool(Math.max(cylR * 0.12, 3));
 
   // Camera: position depends on active view mode.
   // Both position and target account for surfaceZ so the camera always
   // looks at the actual workpiece face, not at world origin.
-  var camDist   = Math.max(cylR * 3.0, 80);
+  var camDist   = Math.max(cylR * 3.9, 60);
   var centerZ   = surfaceZ - stockDepth / 2;   // centre of the workpiece cylinder
   if (viewMode === 'rotary') {
-    // Rotary Mill mode: look straight down the Z-axis at the cutting face
-    camera.position.set(0, 0, surfaceZ + camDist);
-    camera.up.set(0, 1, 0);
-    controls.target.set(0, 0, surfaceZ);
+    // Rotary Mill mode: seen from the cutter's side, a little from below, so that depth is visible
+    faceCamera(camDist, surfaceZ);
   } else {
     // Static 3D mode: slightly off-axis perspective centred on the workpiece
     camera.up.set(0, 1, 0);
@@ -295,95 +169,167 @@ function buildScene(pts) {
   controls.update();
 }
 
-// ── 2.15.0: layout Wrap ─────────────────────────────────────────────────────
-// The outside of a cylinder (radius R0, the wrap radius) along the chuck axis, cut by a router
-// that looks at it radially. Same toolpath lines and timing as the face view; no face depth map.
+function faceCamera(dist, z) {
+  camera.up.set(0, 1, 0);
+  camera.position.set(dist * 0.10, -dist * 0.50, z + dist * 0.86);
+  controls.target.set(0, 0, z);
+}
+
+// ── 2.29.0: the parts both views share ──────────────────────────────────────
+var METAL = 0xb4bac2;
+function metal(extra) {
+  var m = { color: METAL, specular: 0x4a4f55, shininess: 38, side: THREE.DoubleSide };
+  Object.keys(extra || {}).forEach(function (k) { m[k] = extra[k]; });
+  return new THREE.MeshPhongMaterial(m);
+}
+
+// The program's path: cuts and rapids as two line sets with draw counts per point (the trail grows
+// with the animation), and the running time of every point.
+var showPaths = true;
+function buildPathLines(pts) {
+  var g1v = [], g0v = [], c1 = 0, c0 = 0;
+  g1Counts = new Int32Array(pts.length);
+  g0Counts = new Int32Array(pts.length);
+  segTimeCum = new Float64Array(pts.length);
+  for (var i = 1; i < pts.length; i++) {
+    var a = pts[i - 1], b = pts[i];
+    if (b.type === 'G1') { g1v.push(a.x3, a.y3, a.z3, b.x3, b.y3, b.z3); c1++; }
+    else { g0v.push(a.x3, a.y3, a.z3, b.x3, b.y3, b.z3); c0++; }
+    g1Counts[i] = c1; g0Counts[i] = c0;
+    segTimeCum[i] = segTimeCum[i - 1] + b.segDurNom;
+  }
+  function lines(v, color, opacity) {
+    if (!v.length) return null;
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3));
+    g.setDrawRange(0, 0);
+    var o = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: color, transparent: true, opacity: opacity }));
+    o.visible = showPaths;
+    workpieceGroup.add(o);
+    return o;
+  }
+  g1LineObj = lines(g1v, 0x00a9bd, 0.8);
+  g0LineObj = lines(g0v, 0xff8a3d, 0.45);
+}
+function setShowPaths(on) {
+  showPaths = on;
+  if (g1LineObj) g1LineObj.visible = on;
+  if (g0LineObj) g0LineObj.visible = on;
+}
+
+// The chuck behind the part, with its three jaws (their size is only indicative). It turns with the part.
+function addChuck(R, zBack, grip) {
+  var body = new THREE.MeshPhongMaterial({ color: 0x4d555f, specular: 0x33383f, shininess: 30 });
+  var jaw = new THREE.MeshPhongMaterial({ color: 0x77808b, specular: 0x444a52, shininess: 40 });
+  var Rc = Math.max(R * 1.75, R + 18), depth = Math.max(R * 0.7, 14);
+  var disk = new THREE.Mesh(new THREE.CylinderGeometry(Rc, Rc, depth, 72), body);
+  disk.rotation.x = Math.PI / 2;
+  disk.position.z = zBack - depth / 2 - 0.5;
+  workpieceGroup.add(disk);
+  for (var k = 0; k < 3; k++) {
+    var w = Math.max(R * 0.32, 5), l = Rc - R, g = new THREE.Group();
+    var m = new THREE.Mesh(new THREE.BoxGeometry(l, w, grip), jaw);
+    m.position.set(R + l / 2, 0, zBack + grip / 2 - 0.5);
+    g.add(m);
+    g.rotation.z = Math.PI / 6 + k * Math.PI * 2 / 3;
+    workpieceGroup.add(g);
+  }
+}
+
+// The cutter at its real diameter (the program's tool comments; updateScene scales it), its holder and the
+// router's nose. Tip at the origin, body along +Z. fallback: the diameter drawn when the program states none.
+var toolFallbackD = 6, toolShownD = 0, toolCutter = null, toolHead = null, toolParts = {};
+function buildTool(fallback) {
+  toolFallbackD = fallback;
+  toolShownD = 0;
+  toolGroup = reg(new THREE.Group());
+  toolCutter = new THREE.Group();
+  toolHead = new THREE.Group();
+  toolGroup.add(toolCutter); toolGroup.add(toolHead);
+  // two flutes twisted round the core (unit diameter, unit length)
+  var fl = new THREE.CylinderGeometry(0.5, 0.5, 1, 28, 40), p = fl.attributes.position;
+  for (var i = 0; i < p.count; i++) {
+    var x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z);
+    if (r < 1e-6) continue;
+    var a = Math.atan2(z, x), k = 0.70 + 0.30 * Math.pow(Math.abs(Math.cos(a - y * 5.5)), 0.6);
+    p.setX(i, x * k); p.setZ(i, z * k);
+  }
+  fl.computeVertexNormals();
+  var flutes = new THREE.Mesh(fl, new THREE.MeshPhongMaterial({ color: 0xd9b45a, specular: 0x8a7444, shininess: 80, side: THREE.DoubleSide }));
+  flutes.rotation.x = Math.PI / 2; flutes.position.z = 0.5;
+  var shank = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 28),
+                             new THREE.MeshPhongMaterial({ color: 0xc3c9d1, specular: 0x8a9099, shininess: 90 }));
+  shank.rotation.x = Math.PI / 2;
+  toolCutter.add(flutes); toolCutter.add(shank);
+  var nut = new THREE.Mesh(new THREE.CylinderGeometry(1, 0.72, 1, 6), new THREE.MeshPhongMaterial({ color: 0x343a42, specular: 0x555c66, shininess: 50 }));
+  nut.rotation.x = Math.PI / 2;
+  var nose = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 40), new THREE.MeshPhongMaterial({ color: 0x5d6670, specular: 0x444a52, shininess: 40 }));
+  nose.rotation.x = Math.PI / 2;
+  toolHead.add(nut); toolHead.add(nose);
+  toolParts = { flutes: flutes, shank: shank, nut: nut, nose: nose };
+  sizeTool(fallback);
+}
+function sizeTool(d) {
+  if (!toolCutter || d === toolShownD) return;
+  toolShownD = d;
+  var fluteL = Math.max(3 * d, 8), out = fluteL + Math.max(1.5 * d, 6), by = toolParts;
+  by.flutes.scale.set(d, fluteL, d); by.flutes.position.z = fluteL / 2;
+  by.shank.scale.set(d, out - fluteL, d); by.shank.position.z = (out + fluteL) / 2;
+  var rn = Math.max(d * 1.1, 7), ln = rn * 1.3, lb = rn * 2.6;
+  by.nut.scale.set(rn, ln, rn); by.nut.position.z = out + ln / 2;
+  by.nose.scale.set(rn * 1.35, lb, rn * 1.35); by.nose.position.z = out + ln + lb / 2;
+}
+
+// ── layout Wrap (2.15.0; 2.29.0: with material removal) ─────────────────────
+// The outside of a cylinder (radius R0, the wrap radius) along the chuck axis, cut by a router that looks at it
+// radially. The material is a map of radii (core/material-wrap.js), fixed to the part, so it turns with the chuck.
 var simWrap = false;
 function buildWrapScene(pts, R0) {
   simWrap = true;
   matSim = null; materialStats = null;
-  var zLo = Infinity, zHi = -Infinity, maxR = R0;
+  var zLo = Infinity, zHi = -Infinity, dMax = 0;
   pts.forEach(function (p) {
-    if (Math.abs(p.r) > maxR) maxR = Math.abs(p.r);
     if (p.type === 'G1') { zLo = Math.min(zLo, p.z); zHi = Math.max(zHi, p.z); }
+    if (p.toolD > dMax) dMax = p.toolD;
   });
   if (!isFinite(zLo)) { zLo = 0; zHi = 1; }
-  var margin = Math.max((zHi - zLo) * 0.1, R0 * 0.2, 2);
-  var len = zHi - zLo + 2 * margin, zMid = (zLo + zHi) / 2;
-  sceneMaxR = maxR;
+  var margin = Math.max((zHi - zLo) * 0.08, R0 * 0.25, dMax, 3);
+  var z0 = zLo - margin, z1 = zHi + margin, len = z1 - z0, zMid = (z0 + z1) / 2;
+  sceneMaxR = R0;
   workpieceGroup = reg(new THREE.Group());
-  var body = new THREE.Mesh(
-    new THREE.CylinderGeometry(R0, R0, len, 96, 1, false),
-    new THREE.MeshPhongMaterial({ color: 0x3a7ab8, transparent: true, opacity: 0.40,
-                                  side: THREE.DoubleSide, depthWrite: false }));
-  body.rotation.x = Math.PI / 2;
-  body.position.z = zMid;
-  workpieceGroup.add(body);
-  // lines along the part, so its turning is visible
-  var lv = [];
-  for (var k = 0; k < 16; k++) {
-    var a = k / 16 * Math.PI * 2;
-    lv.push(R0 * Math.cos(a), R0 * Math.sin(a), zMid - len / 2, R0 * Math.cos(a), R0 * Math.sin(a), zMid + len / 2);
-  }
-  var lg = new THREE.BufferGeometry();
-  lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(lv), 3));
-  workpieceGroup.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x60aaee, transparent: true, opacity: 0.6 })));
+  addChuck(R0, z0 - R0 * 0.35, R0 * 0.35);
 
-  var g1v = [], g0v = [], g1map = [], g0map = [];
-  for (var i = 1; i < pts.length; i++) {
-    var p0 = pts[i - 1], p1 = pts[i];
-    if (p1.type === 'G1') { g1v.push(p0.x3, p0.y3, p0.z3, p1.x3, p1.y3, p1.z3); g1map.push(i); }
-    else { g0v.push(p0.x3, p0.y3, p0.z3, p1.x3, p1.y3, p1.z3); g0map.push(i); }
+  if (window.PolarCNC && PolarCNC.materialWrap) {
+    var cfg = { stockR: R0, zMin: z0, zMax: z1, toolDia: simToolDia };
+    var full = PolarCNC.materialWrap.createWrapMaterial(cfg);
+    full.advanceTo(pts, pts.length - 1);
+    materialStats = full.stats();
+    matSim = PolarCNC.materialWrap.createWrapMaterial(cfg);
+    buildWrapMesh(matSim);
   }
-  g1Counts = new Int32Array(pts.length);
-  g0Counts = new Int32Array(pts.length);
-  var c1 = 0, c0 = 0, i1 = 0, i0 = 0;
-  for (var j = 0; j < pts.length; j++) {
-    while (i1 < g1map.length && g1map[i1] <= j) { c1++; i1++; }
-    while (i0 < g0map.length && g0map[i0] <= j) { c0++; i0++; }
-    g1Counts[j] = c1; g0Counts[j] = c0;
-  }
-  if (g1v.length) {
-    var geo1 = new THREE.BufferGeometry();
-    geo1.setAttribute('position', new THREE.BufferAttribute(new Float32Array(g1v), 3));
-    geo1.setDrawRange(0, 0);
-    g1LineObj = new THREE.LineSegments(geo1, new THREE.LineBasicMaterial({ color: 0x00c8d4 }));
-    workpieceGroup.add(g1LineObj);
-  }
-  if (g0v.length) {
-    var geo0 = new THREE.BufferGeometry();
-    geo0.setAttribute('position', new THREE.BufferAttribute(new Float32Array(g0v), 3));
-    geo0.setDrawRange(0, 0);
-    g0LineObj = new THREE.LineSegments(geo0, new THREE.LineBasicMaterial({ color: 0xff6b35, transparent: true, opacity: 0.72 }));
-    workpieceGroup.add(g0LineObj);
-  }
-  segTimeCum = new Float64Array(pts.length);
-  for (var m = 1; m < pts.length; m++) segTimeCum[m] = segTimeCum[m - 1] + pts[m].segDurNom;
+  // the piece of the bar the jaws hold
+  var stub = new THREE.Mesh(new THREE.CylinderGeometry(R0, R0, R0 * 0.35, 96, 1, true), metal());
+  stub.rotation.x = Math.PI / 2; stub.position.z = z0 - R0 * 0.175;
+  workpieceGroup.add(stub);
+  buildPathLines(pts);
 
-  // the chuck axis and the tool (tip at the origin of its group, body along +Z, laid along X)
-  var axv = new Float32Array([0, 0, zMid - len, 0, 0, zMid + len]);
+  var axv = new Float32Array([0, 0, z0 - len * 0.3, 0, 0, z1 + len * 0.3]);
   var axGeo = new THREE.BufferGeometry();
   axGeo.setAttribute('position', new THREE.BufferAttribute(axv, 3));
-  reg(new THREE.LineSegments(axGeo, new THREE.LineBasicMaterial({ color: 0x3a3a3a, transparent: true, opacity: 0.55 })));
-  toolGroup = reg(new THREE.Group());
-  var ts = Math.max(R0 * 0.08, 0.7), toolRad = ts * 0.40, toolLen = ts * 6.5, fluteLen = ts * 1.8;
-  var shank = new THREE.Mesh(new THREE.CylinderGeometry(toolRad, toolRad, toolLen, 16),
-                             new THREE.MeshPhongMaterial({ color: 0xaaaaaa, shininess: 70 }));
-  shank.rotation.x = Math.PI / 2; shank.position.z = toolLen / 2;
-  toolGroup.add(shank);
-  var flutes = new THREE.Mesh(new THREE.CylinderGeometry(toolRad * 1.08, toolRad * 0.68, fluteLen, 6),
-                              new THREE.MeshPhongMaterial({ color: 0xffd700, emissive: 0x221100, shininess: 160 }));
-  flutes.rotation.x = Math.PI / 2; flutes.position.z = fluteLen / 2;
-  toolGroup.add(flutes);
-  toolGroup.add(new THREE.PointLight(0xffcc44, 0.55, maxR * 2));
-
-  // camera from the side, chuck axis across the screen, the router coming from above
-  var camDist = Math.max(len, R0 * 4, 60) * 1.4;
+  reg(new THREE.LineSegments(axGeo, new THREE.LineBasicMaterial({ color: 0x8894a3, transparent: true, opacity: 0.5 })));
+  buildTool(Math.max(R0 * 0.2, 3));
+  wrapView = { zMid: zMid, dist: Math.max(len * 1.7, R0 * 5.4, 70) };
+  wrapCamera();
+}
+var wrapView = null;
+// from the side, the chuck axis across the screen, the router coming from above
+function wrapCamera() {
+  var v = wrapView;
   camera.up.set(1, 0, 0);
-  camera.position.set(camDist * 0.35, -camDist, zMid);
-  controls.target.set(0, 0, zMid);
-  camera.near = camDist * 0.001;
-  camera.far = camDist * 45;
+  camera.position.set(v.dist * 0.62, -v.dist * 0.86, v.zMid + v.dist * 0.32);
+  controls.target.set(0, 0, v.zMid);
+  camera.near = v.dist * 0.001;
+  camera.far = v.dist * 45;
   camera.updateProjectionMatrix();
   controls.update();
 }
@@ -423,6 +369,7 @@ function updateScene() {
     dispPt = pt;
   }
   var cRad = theta * Math.PI / 180;
+  sizeTool(dispPt.toolD > 0 ? dispPt.toolD : toolFallbackD);
   // Advance the material depth map with the animation (redraw only on change;
   // seeking backwards restarts it).
   // Throttled to ~10 redraws/s while playing: a full-size grid is ~90k
@@ -431,7 +378,7 @@ function updateScene() {
     if (matSim.advanceTo(toolpath, idx)) matDirty = true;
     var nowMs = (typeof performance !== 'undefined') ? performance.now() : Date.now();
     if (matDirty && (!isPlaying || nowMs - matLastRefresh > 100)) {
-      refreshMaterialMesh(matSim);
+      if (simWrap) refreshWrapMesh(matSim); else refreshMaterialMesh(matSim);
       matDirty = false;  matLastRefresh = nowMs;
     }
   }
@@ -571,9 +518,7 @@ function buildMaterialMesh(m) {
   matGeo.setAttribute('position', new THREE.BufferAttribute(matPos, 3));
   matGeo.setAttribute('color', new THREE.BufferAttribute(matCol, 3));
   matGeo.setIndex(idx);
-  var mesh = new THREE.Mesh(matGeo, new THREE.MeshPhongMaterial({
-    vertexColors: true, side: THREE.DoubleSide, shininess: 20
-  }));
+  var mesh = new THREE.Mesh(matGeo, metal({ color: 0xffffff, vertexColors: true }));
   workpieceGroup.add(mesh);
   refreshMaterialMesh(m);
 }
@@ -585,16 +530,107 @@ function refreshMaterialMesh(m) {
   for (var k = 0; k < cnt; k++) {
     var zc = m.z[k];
     matPos[k * 3 + 2] = zc;
-    var r, g, b;
-    if (m.rapidHit[k]) { r = 1.0; g = 0.18; b = 0.18; }              // rapid cut: red
-    else if (zc >= top - 0.005) { r = 0.16; g = 0.35; b = 0.54; }    // untouched stock
-    else {                                                           // machined: light -> dark
-      var t = Math.min((top - zc) / span, 1);
-      r = 0.62 - 0.52 * t; g = 0.86 - 0.60 * t; b = 1.0 - 0.62 * t;
-    }
-    matCol[k * 3] = r; matCol[k * 3 + 1] = g; matCol[k * 3 + 2] = b;
+    paintCell(k, m.rapidHit[k], top - zc, span);
   }
+  refreshStockSide(m);
   matGeo.attributes.position.needsUpdate = true;
   matGeo.attributes.color.needsUpdate = true;
   if (matGeo.computeVertexNormals) matGeo.computeVertexNormals();
+}
+
+// 2.29.0: raw stock = dull metal; machined = bright, a little bluer and darker with depth; cut by a rapid = red
+function paintCell(k, hit, depth, span) {
+  var r, g, b;
+  if (hit) { r = 0.95; g = 0.16; b = 0.14; }
+  else if (depth <= 0.005) { r = 0.60; g = 0.62; b = 0.65; }
+  else {
+    var t = Math.min(depth / span, 1);
+    r = 0.93 - 0.40 * t; g = 0.95 - 0.30 * t; b = 0.98 - 0.16 * t;
+  }
+  matCol[k * 3] = r; matCol[k * 3 + 1] = g; matCol[k * 3 + 2] = b;
+}
+
+// The side of the round stock (face view): a band whose upper edge follows the material at the rim.
+var sideGeo = null, SIDE_N = 240, sideR = 0, sideTop = 0;
+function buildStockSide(R, top, depth, m) {
+  var v = new Float32Array((SIDE_N + 1) * 6), idx = [];
+  sideR = R; sideTop = top;
+  for (var i = 0; i <= SIDE_N; i++) {
+    var a = i / SIDE_N * Math.PI * 2, x = R * Math.cos(a), y = R * Math.sin(a);
+    v.set([x, y, top, x, y, top - depth], i * 6);
+    if (i < SIDE_N) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  }
+  sideGeo = new THREE.BufferGeometry();
+  sideGeo.setAttribute('position', new THREE.BufferAttribute(v, 3));
+  sideGeo.setIndex(idx);
+  sideGeo.computeVertexNormals();
+  workpieceGroup.add(new THREE.Mesh(sideGeo, metal({ color: 0x9aa1aa })));
+  // one mark on the side, so that the turning is seen on a plain part too
+  var mk = new THREE.Mesh(new THREE.BoxGeometry(R * 0.02 + 0.2, Math.max(R * 0.05, 0.8), depth * 0.7),
+                          new THREE.MeshPhongMaterial({ color: 0xe0912f }));
+  mk.position.set(R, 0, top - depth / 2);
+  workpieceGroup.add(mk);
+  if (m) refreshStockSide(m);
+}
+function refreshStockSide(m) {
+  if (!sideGeo) return;
+  var p = sideGeo.attributes.position, r = Math.max(sideR - 1.5 * m.cell, 0);
+  for (var i = 0; i <= SIDE_N; i++) {
+    var a = i / SIDE_N * Math.PI * 2;
+    var ci = Math.round((r * Math.cos(a) - m.x0) / m.cell), cj = Math.round((r * Math.sin(a) - m.x0) / m.cell);
+    var k = Math.max(0, Math.min(m.n - 1, cj)) * m.n + Math.max(0, Math.min(m.n - 1, ci));
+    p.setZ(i * 2, m.inside[k] ? m.z[k] : sideTop);
+  }
+  p.needsUpdate = true;
+}
+
+// The round part of the Wrap view: one vertex per cell of the map of radii, closed round the axis, with end faces.
+var capGeo = null;
+function buildWrapMesh(m) {
+  var cnt = m.na * m.nz, idx = [];
+  matPos = new Float32Array(cnt * 3);
+  matCol = new Float32Array(cnt * 3);
+  for (var iz = 0; iz < m.nz - 1; iz++) for (var ia = 0; ia < m.na; ia++) {
+    var n = (ia + 1) % m.na, a = iz * m.na + ia, b = iz * m.na + n, c = a + m.na, d = b + m.na;
+    idx.push(a, b, d, a, d, c);
+  }
+  matGeo = new THREE.BufferGeometry();
+  matGeo.setAttribute('position', new THREE.BufferAttribute(matPos, 3));
+  matGeo.setAttribute('color', new THREE.BufferAttribute(matCol, 3));
+  matGeo.setIndex(idx);
+  workpieceGroup.add(new THREE.Mesh(matGeo, metal({ color: 0xffffff, vertexColors: true })));
+  // the free end: a fan whose rim follows the last ring
+  var ci = [];
+  for (var k = 0; k < m.na; k++) ci.push(m.na, k, (k + 1) % m.na);
+  capGeo = new THREE.BufferGeometry();
+  capGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((m.na + 1) * 3), 3));
+  capGeo.setIndex(ci);
+  workpieceGroup.add(new THREE.Mesh(capGeo, metal({ color: 0x9aa1aa })));
+  var mk = new THREE.Mesh(new THREE.BoxGeometry(m.stockR * 0.5, Math.max(m.stockR * 0.05, 0.6), 0.3),
+                          new THREE.MeshPhongMaterial({ color: 0xe0912f }));
+  mk.position.set(m.stockR * 0.6, 0, m.zMin + (m.nz - 1) * m.cellZ + 0.1);
+  workpieceGroup.add(mk);
+  refreshWrapMesh(m);
+}
+function refreshWrapMesh(m) {
+  if (!matPos || !matGeo) return;
+  var span = Math.max(m.stockR - (materialStats ? materialStats.minR : m.stats().minR), 0.5);
+  var last = (m.nz - 1) * m.na, cap = capGeo.attributes.position;
+  for (var ia = 0; ia < m.na; ia++) {
+    var cs = Math.cos(ia * m.cellA), sn = Math.sin(ia * m.cellA);
+    for (var iz = 0; iz < m.nz; iz++) {
+      var k = iz * m.na + ia, r = m.rho[k];
+      matPos[k * 3] = r * cs; matPos[k * 3 + 1] = r * sn; matPos[k * 3 + 2] = m.zMin + iz * m.cellZ;
+      paintCell(k, m.rapidHit[k], m.stockR - r, span);
+    }
+    cap.setXYZ(ia, m.rho[last + ia] * cs, m.rho[last + ia] * sn, m.zMin + (m.nz - 1) * m.cellZ);
+  }
+  cap.setXYZ(m.na, 0, 0, m.zMin + (m.nz - 1) * m.cellZ);
+  cap.needsUpdate = true;
+  capGeo.computeVertexNormals();
+  matGeo.attributes.position.needsUpdate = true;
+  matGeo.attributes.color.needsUpdate = true;
+  matGeo.computeVertexNormals();
+  matGeo.computeBoundingSphere();
+  capGeo.computeBoundingSphere();
 }

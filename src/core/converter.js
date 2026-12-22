@@ -52,7 +52,14 @@
     toolTable:     '',      //      LinuxCNC tool.tbl text (T.. Z<length> D<dia> ;comment "ball")
     ballTools:     '',      //      ball-end tool numbers, e.g. "1, 3" (also: "ball" in the tool table comment)
     // ---- layout 'wrap' (2.15.0): the router turned radial, milling the outside of a cylinder ----
-    wrapRadius:    null     // mm   radius the unrolled program is drawn at (CAM Y = arc length there); no default
+    wrapRadius:    null,    // mm   radius the unrolled program is drawn at (CAM Y = arc length there); no default
+    // ---- layout 'wrap' from a 4th-axis mill program, X Y Z A (2.29.0): A turns the part about X, the tool points at
+    // the rotary axis (Y = 0). The same geometry on this machine: X -> Z, Z (distance from the axis) -> X, A -> C ----
+    wrapInput:     'flat',  //      'flat' = the surface unrolled (X Y Z) | '4axis' = a 4th-axis program (X Z A)
+    fourthZ:       null,    //      where Z0 of the 4th-axis program is: 'axis' | 'surface' (the wrap radius); no default
+    fourthFeed:    null,    //      what F means (G94) while A turns: 'surface' = mm/min of the tool on the part |
+                            //      'control' = as the 4th-axis control runs it (LinuxCNC: over X Z only; A alone: deg/min)
+    fourthReverse: false    //      A counts the other way in the CAM (else the part comes out mirrored)
   });
   // CLEANUP (2026-10-02): the C velocity limit, C motor rpm, C acceleration
   // and corner-feed settings were removed. Every controller this targets
@@ -64,6 +71,7 @@
   var ROTARY_AXES = ['C', 'A', 'B'];
   var CENTER_MODES = ['auto', 'signed', 'index', 'fill'];
   var LAYOUT_NAMES = ['xzc', 'xzcb', 'wrap'];
+  function oneOf(v, list, d) { return list.indexOf(v) >= 0 ? v : d; }
 
   // normalizeOptions: accepts partial options (numbers or numeric strings, as
   // read from form fields) and returns a complete, clamped options object.
@@ -117,7 +125,11 @@
       tiltLean:      num(o.tiltLean, D.tiltLean),
       toolTable:     typeof o.toolTable === 'string' ? o.toolTable : D.toolTable,
       ballTools:     typeof o.ballTools === 'string' ? o.ballTools : (o.ballTools == null ? D.ballTools : String(o.ballTools)),
-      wrapRadius:    (function (v) { var p = parseFloat(v); return (isFinite(p) && p > 0) ? p : null; })(o.wrapRadius)
+      wrapRadius:    (function (v) { var p = parseFloat(v); return (isFinite(p) && p > 0) ? p : null; })(o.wrapRadius),
+      wrapInput:     oneOf(o.wrapInput, ['flat', '4axis'], D.wrapInput),
+      fourthZ:       oneOf(o.fourthZ, ['axis', 'surface'], D.fourthZ),
+      fourthFeed:    oneOf(o.fourthFeed, ['surface', 'control'], D.fourthFeed),
+      fourthReverse: !!o.fourthReverse
     };
   }
 
@@ -165,6 +177,8 @@
     // 2.10.0: the machine's X travel and cutting side are required - no guessing.
     if (O.layout === 'wrap' && O.wrapRadius === null)
       throw new Error('Wrap radius is not set. Enter the radius the unrolled program is drawn at (usually the stock radius).');
+    if (O.layout === 'wrap' && O.wrapInput === '4axis' && O.fourthZ === null)
+      throw new Error('4th-axis program: choose where its Z0 is - on the rotary axis (Z = radius) or on the stock surface.');
     if (O.xMin === null && O.layout !== 'wrap')     // wrap: the tool never crosses the centre
       throw new Error('Cutting side is not set. Choose "one side of the centre" or "both sides" (Machine settings).');
     if (O.xMax === null)

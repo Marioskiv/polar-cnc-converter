@@ -26,9 +26,12 @@ var SETTINGS_FIELDS = {
   // 2.15.0: layout Wrap
   wrapRadius:      'inpWrapRadius'
 };
-var SETTINGS_CHECKS = { autoStepover: 'chkAutoStep', invertC: 'chkInvertC', invertX: 'chkInvertX', invertTilt: 'chkInvertTilt' };
+var SETTINGS_CHECKS = { autoStepover: 'chkAutoStep', invertC: 'chkInvertC', invertX: 'chkInvertX', invertTilt: 'chkInvertTilt',
+                        fourthReverse: 'chkFourthReverse' };
 // Plain <select> settings: option key -> element id (value = option value).
-var SETTINGS_SELECTS = { rotaryAxis: 'selRotaryAxis', layout: 'selLayout', tiltAxis: 'selTiltAxis' };
+var SETTINGS_SELECTS = { rotaryAxis: 'selRotaryAxis', layout: 'selLayout', tiltAxis: 'selTiltAxis',
+                         // 2.29.0: a 4th-axis program (X Y Z A) as the input of layout Wrap
+                         wrapInput: 'selWrapInput', fourthZ: 'selFourthZ', fourthFeed: 'selFourthFeed' };
 var CENTER_MODE_BUTTONS = {
   signed: 'btnCenterSignedX',
   index:  'btnCenterIndex',
@@ -160,6 +163,11 @@ function showTiltFields() {
   if (sel && box) box.style.display = sel.value === 'xzcb' ? '' : 'none';
   var wrap = document.getElementById('wrapFields');
   if (sel && wrap) wrap.style.display = sel.value === 'wrap' ? '' : 'none';
+  var inp = document.getElementById('selWrapInput');
+  ['wrapFlatHelp', 'wrapFourth'].forEach(function (id, i) {
+    var e = document.getElementById(id);
+    if (e && inp) e.style.display = (inp.value === '4axis') === (i === 1) ? '' : 'none';
+  });
 }
 
 (function wireSettingsPersistence() {
@@ -167,6 +175,8 @@ function showTiltFields() {
   showTiltFields();
   var lay = document.getElementById('selLayout');
   if (lay) lay.addEventListener('change', showTiltFields);
+  var win = document.getElementById('selWrapInput');
+  if (win) win.addEventListener('change', showTiltFields);
   ['radCutOne', 'radCutBoth'].forEach(function (id) {
     var r = document.getElementById(id);
     if (r) r.addEventListener('change', showCutSideFields);

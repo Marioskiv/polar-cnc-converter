@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.29.0 — 4th-axis programs, and a simulator that shows the machined part
+
+### Added
+- **Wrap reads programs made for a mill with a 4th axis** (X Z A, the part turning about X, the tool pointing at its
+  axis): Kiri:Moto *lathe*, rotary surfacing and wrapped engraving from other CAMs. On this machine they run with
+  three axes: X → Z, Z (distance from the axis) → X, A → C. Machine layout *Wrap* → *Program: 4th axis*. Until now a
+  program with an A word was refused.
+  - Where Z0 is (rotary axis or stock surface) and what F means while A turns (speed of the tool on the part, or as a
+    4th-axis control runs it) must be chosen: posts differ, and a wrong guess cuts at several times the speed. Programs
+    in G93 keep their own times.
+  - The direction of A is not the same in every CAM either: *A counts the other way*. Cut a letter F first.
+  - Refused with the reason: Y other than 0 (flats and pockets beside the axis need a Y axis), arcs, canned cycles.
+- **Material removal in the Wrap view**, with the rapid-in-material warning, as in the face view.
+- *Paths: on / off* in the simulator.
+
+### Changed
+- Simulator: the part is solid metal held in a chuck with three jaws, the cutter has its real diameter and a holder,
+  seen a little from the side so that depth is visible. The face map is finer (420 cells across, was 300).
+
+### Fixed
+- The view button turned the Wrap view to look along the bar.
+
+### Tests
+- `fourth.test.js`: position and time of random 4th-axis moves worked out independently (mm, inch, reversed, diameter),
+  what is refused, and the material on a cylinder against its geometry. Output of face and flat Wrap programs: identical.
+
 ## 2.28.0 — How to touch off, at every tool change
 
 ### Fixed
