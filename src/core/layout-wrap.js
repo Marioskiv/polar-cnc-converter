@@ -119,6 +119,8 @@
         '( Output profile: rotary ' + ROT + (O.invertC ? ' inverted' : '') + ', X '
           + (O.xDiameter ? 'diameter' : 'radius') + (O.invertX ? ' inverted' : '')
           + (O.xMax !== null ? '  |  X max ' + O.xMax.toFixed(1) : '') + ' )',
+        // 2.30.0: for the H4's app, which asks for the measured diameter at the touch-off and proposes this one
+        '( polar-cnc stock: D=' + (2 * R0).toFixed(4) + ' - twice the wrap radius )',
         '( Tool length lies along X: give it in the X column of the tool table - G43 applies it )',
         // 2.28.0: how to touch off a radial tool (as radial live tools on a turn-mill): X with its end on a
         // measured diameter; Z with its SIDE on a face, and Z is the tool centre: the face + the tool radius
