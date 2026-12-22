@@ -99,5 +99,17 @@ async function run(setup, machine = true) {
   assert.deepStrictEqual(c.errors, [], 'page raised script errors with the material map');
   assert.ok(/RAPID CUTS MATERIAL/.test(c.info), 'rapid-cut collision warning must be shown on the page');
   assert.ok(/depth -1\.00 mm/.test(c.info), 'machined depth shown on the page');
+  // 2.29.0: a 4th-axis program through the page's fields, with the material map of the Wrap view
+  const G4 = 'G21 G90\n(T1 D=6.0)\nT1 M6\nG0 X0 Z40 A0\nG1 Z23 F300\nG1 A360 F800\nG0 X20\nG0 Z40\nM30';
+  const w = await run(d => {
+    const set = (id, v) => { d.getElementById(id).value = v; };
+    set('selLayout', 'wrap'); set('inpWrapRadius', '25'); set('selWrapInput', '4axis'); set('selFourthZ', 'axis'); set('selFourthFeed', 'surface');
+    set('cartInput', G4);
+    d.getElementById('selWrapInput').dispatchEvent(new d.defaultView.Event('change'));
+    assert.ok(d.getElementById('wrapFourth').style.display === '' && d.getElementById('wrapFlatHelp').style.display === 'none', '4th-axis fields shown');
+  });
+  assert.deepStrictEqual(w.errors, [], 'page errors in the Wrap view');
+  assert.strictEqual(w.out, convert(G4, { layout: 'wrap', wrapRadius: 25, wrapInput: '4axis', fourthZ: 'axis', fourthFeed: 'surface', xMax: 113, xMin: 0 }), '4th-axis settings not wired through the page');
+  assert.ok(/smallest radius 23\.00 mm/.test(w.info) && /RAPID CUTS MATERIAL/.test(w.info), 'Wrap view: material result shown: ' + w.info);
   console.log('ui: page loads cleanly, form defaults match, buttons wired, material warnings shown, every profile loads');
 })().catch(e => { console.error(e.message); process.exit(1); });

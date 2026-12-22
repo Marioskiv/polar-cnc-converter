@@ -75,6 +75,7 @@ var sceneObjects   = [];
 // machine, seen from the cutter (0 = right, 90 = top, 180 = left, 270 = bottom). Display only.
 var viewRoot       = null;
 var cutterSideDeg  = 0;
+var sceneFaceZ     = 0;    // 2.29.0: Z of the part's face, for the camera
 var sceneMaxR      = 60;   // updated by buildScene; used for camera snap
 // Material removal (depth map) — see src/core/material.js
 var simToolDia     = null;   // 2.9.0: none - each point carries its tool's diameter from the program

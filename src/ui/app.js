@@ -146,7 +146,7 @@ btnConvert.addEventListener('click', function() {
       // Material removal result: a rapid that cuts material is a collision.
       var rapidCut = materialStats && materialStats.rapidCutCells > 0;
       if (materialStats) {
-        elInfo.textContent += '  |  depth ' + materialStats.minZ.toFixed(2) + ' mm'
+        elInfo.textContent += (simWrap ? '  |  smallest radius ' + materialStats.minR.toFixed(2) : '  |  depth ' + materialStats.minZ.toFixed(2)) + ' mm'
           + (rapidCut ? '  \u26A0 RAPID CUTS MATERIAL at output line(s) '
                         + materialStats.rapidLines.slice(0, 8).join(', ') + ' \u2014 shown red' : '')
           // 2.9.0: no Tool Diameter setting - say when the program did not state one
@@ -203,18 +203,24 @@ btnView.addEventListener('click', function() {
   if (viewMode === 'rotary') {
     btnView.textContent = '\uD83D\uDC41\u2009Mode: Rotary Mill';
     tView.textContent   = 'Rotary Mill';
-    // Snap camera straight onto Z-axis looking at the front face.
-    // Tool strict horizontal motion on X-axis becomes obvious.
-    var snapDist = sceneMaxR * 3.2;
-    camera.position.set(0, 0, snapDist);
-    camera.up.set(0, 1, 0);
-    controls.target.set(0, 0, 0);
-    controls.update();
+    // 2.29.0: the same view as after Convert (the Wrap view was turned to look along the bar)
+    if (simWrap) wrapCamera();
+    else { faceCamera(sceneMaxR * 3.9, sceneFaceZ); controls.update(); }
   } else {
     btnView.textContent = '\uD83D\uDC41\u2009Mode: Static 3D';
     tView.textContent   = 'Static 3D';
   }
 });
+
+// --- 2.29.0: the path lines on / off, to see the machined part alone ---
+(function () {
+  var b = document.getElementById('btnPaths');
+  if (b) b.addEventListener('click', function () {
+    setShowPaths(!showPaths);
+    b.classList.toggle('active', showPaths);
+    b.textContent = showPaths ? 'Paths: on' : 'Paths: off';
+  });
+})();
 
 // --- 2.14.1: cutter side in the Rotary Mill view (display only, remembered in this browser) ---
 (function () {

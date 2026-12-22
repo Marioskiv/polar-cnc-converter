@@ -284,6 +284,23 @@
     })();
     var RETRACT_MARK = '( polar-cnc: safe retract done )';
 
+    // ─── 4TH-AXIS PROGRAM AS INPUT (2.29.0, layout Wrap) ──────────────────────
+    // A mill program with the part on a rotary axis along X (A) and the tool pointing at that axis (Y = 0):
+    // Kiri:Moto "lathe", FreeCAD rotary surfacing, Fusion rotary / wrap, wrapped engravings. It is the unrolled
+    // program with the angle written directly, so each line is rewritten to it - Y = the arc A at the wrap radius,
+    // Z = the height above the wrap radius - and everything after this (modes, G91, tools, layout) is shared.
+    // X, Z and A are linear together on the 4th-axis mill, as Z, X and C are here: one block stays one block.
+    var FOURTH = O.layout === 'wrap' && O.wrapInput === '4axis';
+    var A_TO_ARC = FOURTH ? Math.PI / 180 * O.wrapRadius * (O.fourthReverse ? -1 : 1) : 0;
+    var aKnown = false;            // the program has stated A
+    var inverseTime = false;       // the input is in G93 (accepted only here: the time of each block is kept)
+    var feedWord = null;           // the last F of G94 as written (deg/min when A moves alone)
+    function aLater(from) {        // is there an A word after line `from`?
+      for (var q = from + 1; q < lines.length; q++)
+        if (/(?:^|[^A-Z])A\s*[-+]?[\d.]/i.test(lines[q].replace(/\([^)]*\)/g, ' ').replace(/;.*$/, ''))) return true;
+      return false;
+    }
+
     // ─── NON-MOTION WORDS (2026-10-02) ─────────────────────────────────────────
     // A line can carry far more than a move: S, T, M3/M5/M8, G43 H, G54, G64 P,
     // comments... All of it must reach the machine. The converter rewrites only
@@ -294,13 +311,13 @@
     // Previously "G43 Z15 H1" lost its G43 and "G0 X30 Y10 S20000 M3" lost the
     // spindle start — a tool could plunge with the spindle stopped.
     var MOTION_G  = /\bG0*(?:0|1|2|3)(?![.\d])/gi;
-    var HANDLED_G = /\bG0*(?:17|18|19|20|21|73|80|81|82|83|85|89|90|91|94|98|99)(?![.\d])/gi;
+    var HANDLED_G = /\bG0*(?:17|18|19|20|21|73|80|81|82|83|85|89|90|91|93|94|98|99)(?![.\d])/gi;
     function splitNonMotion(raw, keepPQ) {
       var comments = raw.match(/\([^)]*\)/g) || [];
       var t = raw.replace(/\([^)]*\)/g, ' ').replace(/;.*$/, ' ')
                  .replace(MOTION_G, ' ').replace(HANDLED_G, ' ')
                  .replace(/\bN\d+/gi, ' ')
-                 .replace(/\b[XYZIJKRF]\s*[-+]?(?:\d+\.?\d*|\.\d+)/gi, ' ');
+                 .replace(FOURTH ? /\b[XYZAIJKRF]\s*[-+]?(?:\d+\.?\d*|\.\d+)/gi : /\b[XYZIJKRF]\s*[-+]?(?:\d+\.?\d*|\.\d+)/gi, ' ');
       if (!keepPQ) t = t.replace(/\b[PQL]\s*[-+]?(?:\d+\.?\d*|\.\d+)/gi, ' ');
       var post = [];
       t = t.replace(/\bM0*(?:0|1|2|30|60)(?![.\d])/gi, function (m) { post.push(m.toUpperCase()); return ' '; });
@@ -394,6 +411,22 @@
         }
       }
       return L;
+    }
+
+    // The time (minutes) of a cutting block of a 4th-axis program, or null: the layout times it by the tool's true way
+    // on the part at F. G93: the program says it. G94 with A turning: F is not the same thing everywhere, so the user
+    // says which (no guess: at a radius of 20 mm the two differ about three times).
+    function fourthTime(lineIdx, raw, dx, dz, dArc, f) {
+      if (inverseTime) {
+        if (!(f > 0)) inputError(lineIdx, raw, 'G93: every cutting move needs its own F (one over the minutes).');
+        return 1 / f;
+      }
+      if (Math.abs(dArc) < 1e-9) return null;
+      if (O.fourthFeed === null)
+        inputError(lineIdx, raw, 'F while A turns: choose what it means in this program - the speed of the tool on the part (Kiri:Moto), or as a 4th-axis control runs it (a post for LinuxCNC, Mach3 or GRBL).');
+      if (O.fourthFeed === 'surface') return null;
+      var lin = Math.sqrt(dx * dx + dz * dz);
+      return lin > 1e-6 ? lin / camFeed : Math.abs(dArc / A_TO_ARC) / feedWord;
     }
 
     for (var li = 0; li < lines.length; li++) {
@@ -568,6 +601,15 @@
                     90, 91, 91.1, 92, 92.1, 92.2, 92.3, 94, 97, 98, 99];
       var G_OWN_REASON = [27, 31, 37, 38.2, 38.3, 38.4, 38.5, 41, 42, 41.1, 42.1, 68,
                           74, 76, 84, 86, 87, 88, 90.1, 93];
+      // Kiri:Moto ends its lathe operation with "G92.4 A0 R0" (Makera Carvera: A counts from here again). With
+      // no A after it, it means nothing here; with more A moves their angle would not be known.
+      // A "G92 A0" at the end of a program is the same thing.
+      if (FOURTH && (gSet[92.4] || (gSet[92] && ('A' in words) && !('X' in words) && !('Z' in words)))) {
+        if (aLater(li))
+          inputError(li, rawLine, 'G92 / G92.4 (reset of the A angle) with more A moves after it is not converted. Post one rotary operation per program, or clear "Reset A" in the device.');
+        emit('( A reset removed: ' + commentSafe(rawLine) + ' )');
+        continue;
+      }
       for (var gk in gSet) {
         var gv = parseFloat(gk);
         if (G_READ.indexOf(gv) < 0 && G_OWN_REASON.indexOf(gv) < 0)
@@ -590,8 +632,18 @@
       // The input must be plain XYZ milling G-code: a rotary or secondary
       // linear axis word means the program was posted for a different machine.
       ['A', 'B', 'C', 'U', 'V', 'W'].forEach(function (k) {
-        if (k in words) inputError(li, rawLine, 'the input contains an ' + k + ' axis word. The converter expects 3-axis XYZ G-code (it produces the rotary axis itself) — post the job for a 3-axis mill.');
+        if (k === 'A' && FOURTH) return;
+        if (k in words) inputError(li, rawLine, 'the input contains an ' + k + ' axis word. The converter expects 3-axis XYZ G-code (it produces the rotary axis itself) — post the job for a 3-axis mill.'
+          + (k === 'A' ? ' (A program for a mill with a 4th axis can be converted too: machine layout Wrap, Program = 4th axis.)' : ''));
       });
+      if (FOURTH) {
+        if (gSet[73] || gSet[81] || gSet[82] || gSet[83] || gSet[85] || gSet[89])
+          inputError(li, rawLine, 'canned cycles are not converted in a 4th-axis program. Enable "expand cycles" in the post.');
+        if (('A' in words) && (gSet[92] || gSet[10] || gSet[52] || gSet[53] || gSet[28] || gSet[30]))
+          inputError(li, rawLine, 'an offset or machine-coordinate command with A is not converted. Set the angle at the machine (C 0) and remove it from the program.');
+        if (gSet[2] || gSet[3])
+          inputError(li, rawLine, 'arcs in a 4th-axis program are not converted (this machine has no Y axis). Set the post to write lines.');
+      }
 
       // Canned cycles: unsupported kinds stop here; drilling kinds are expanded.
       if (gSet[74] || gSet[76] || gSet[84] || gSet[86] || gSet[87] || gSet[88])
@@ -650,7 +702,7 @@
         inputError(li, rawLine, 'this command uses Cartesian coordinates and is not supported in polar output.');
       if (gSet[90.1])
         inputError(li, rawLine, 'absolute arc centres (G90.1) are not supported — use the default incremental I/J (G91.1).');
-      if (gSet[93])
+      if (gSet[93] && !FOURTH)
         inputError(li, rawLine, 'the input already uses inverse-time feed (G93). Post with units-per-minute feed (G94); the converter computes G93 itself.');
       if (gSet[17]) plane = 17;
       if (gSet[18]) plane = 18;
@@ -659,12 +711,28 @@
       if (gSet[21]) unitScale = 1.0;
       if (gSet[90]) distIncremental = false;
       if (gSet[91]) distIncremental = true;
+      if (FOURTH) {
+        if (gSet[93]) inverseTime = true;
+        if (gSet[94]) { if (inverseTime) { camFeed = null; feedWord = null; } inverseTime = false; }  // as LinuxCNC: F again
+      }
+      var fAsWritten = ('F' in words) ? words['F'] : null;
       // Inch input: convert every length (and the feed, in/min -> mm/min) to mm.
       // Output is always G21, and all tolerances are in mm.
       if (unitScale !== 1.0) {
         ['X', 'Y', 'Z', 'I', 'J', 'K', 'R', 'F'].forEach(function (k) {
           if (k in words) words[k] *= unitScale;
         });
+      }
+      if (FOURTH) {
+        // Y must be 0: the tool of a 4th-axis program points at the rotary axis (this machine has no Y)
+        if (('Y' in words) && Math.abs(words['Y']) > 1e-3)
+          inputError(li, rawLine, 'Y ' + words['Y'] + ' in a 4th-axis program: the tool must point at the rotary axis (Y 0), this machine has no Y axis. Flats and pockets milled beside the axis with A standing still cannot be made with the tool radial.');
+        delete words['Y'];
+        if ('A' in words) { words['Y'] = words['A'] * A_TO_ARC; aKnown = true; }
+        else if (!aKnown && (('X' in words) || ('Z' in words)) && !(gSet[53] || gSet[28] || gSet[30])) {
+          if ('X' in words) { words['Y'] = 0; aKnown = true; }          // A never stated: it stands at 0
+        }
+        if (('Z' in words) && O.fourthZ === 'axis' && !distIncremental) words['Z'] -= O.wrapRadius;
       }
       // A tool change may move the machine (TOOL_CHANGE_POSITION): position unknown.
       if (/\bM0*6\b/.test(ln)) { xyKnown = false; zKnown = false; }
@@ -677,7 +745,7 @@
 
       // Capture F word BEFORE the absorption check — needed even on lines that carry
       // a modal prefix such as 'G94 F500' or 'G94 G0 Z2.000 F300'.
-      if ('F' in words) { camFeed = words['F']; }
+      if (('F' in words) && !inverseTime) { camFeed = words['F']; feedWord = fAsWritten; }
 
       // ─── MACHINE-REFERENCE MOVES: G53, G28, G30 ───────────────────────────
       // CORRECTED 2026-10-01 (same day). The first version passed "G53 G0 Z0"
@@ -743,7 +811,7 @@
       // Combined lines such as 'G94 G0 Z2.000' carry a real move that must be
       // processed; silently discarding them causes the Z coordinate to go stale and
       // produces collisions (e.g. tool retracts are dropped, Z stays at cut depth).
-      if (gSet[17] || gSet[18] || gSet[19] || gSet[20] || gSet[21] || gSet[90] || gSet[91] || gSet[94]) {
+      if (gSet[17] || gSet[18] || gSet[19] || gSet[20] || gSet[21] || gSet[90] || gSet[91] || gSet[94] || gSet[93]) {
         emit('( absorbed modal from: ' + commentSafe(rawLine) + ' )');
         var hasMotionOnAbsorbed = gSet[0] || gSet[1] || gSet[2] || gSet[3]
                                 || ('X' in words) || ('Y' in words) || ('Z' in words)
@@ -751,7 +819,7 @@
         // FIX (2026-10-01): keep whatever else was on the line. "G90 G54" used
         // to drop the G54 (work offset) together with the absorbed G90.
         var keepRest = rawLine.replace(/\(.*?\)/g, '').replace(/;.*$/, '')
-          .replace(/\bG0*(?:17|18|19|20|21|90|91|94)(?![.\d])/gi, '')
+          .replace(/\bG0*(?:17|18|19|20|21|90|91|93|94)(?![.\d])/gi, '')
           .replace(/\bN\d+/gi, '').trim();
         if (!hasMotionOnAbsorbed) {
           emitPassThrough(keepRest);
@@ -832,11 +900,12 @@
       }
       if (nm.post) pendingPost = nm.post;
       // ── Motion: checks that belong to the INPUT, then hand over to the layout ──
-      var arcWords = null;
+      var arcWords = null, moveTime = null;
       if (type === 'G1') {
         if (!xyKnown || !zKnown)
           inputError(li, rawLine, 'cutting move before the tool position is known (program start, or after G28/G53/tool change). The CAM must position X/Y and Z with G0 first.');
-        requireFeed(li, rawLine);
+        if (!inverseTime) requireFeed(li, rawLine);
+        if (FOURTH) moveTime = fourthTime(li, rawLine, newX - curX, newZ - curZ, newY - curY, fAsWritten);
       }
       else if (type === 'G2' || type === 'G3') {
         if (plane !== 17)
@@ -854,7 +923,7 @@
       var how = null;
       if (type === 'G0' || type === 'G1' || type === 'G2' || type === 'G3') {
         how = sink.move({
-          kind: type, words: words, arc: arcWords, feed: camFeed,
+          kind: type, words: words, arc: arcWords, feed: camFeed, time: moveTime,
           from: { x: curX, y: curY, z: curZ }, to: { x: newX, y: newY, z: newZ },
           xyKnown: xyKnown, zKnown: zKnown, line: srcNo[li]
         });
